@@ -6,6 +6,9 @@ on:
       - src/locales/**
       - scripts/locales.mjs
       - scripts/locale-problems.mjs
+      - scripts/locale-packages.mjs
+      - packages/translate/package.json
+      - packages/translate/src/problems.mjs
       - .github/workflows/translations.yml
 
 permissions:
@@ -28,10 +31,10 @@ jobs:
           node-version: "24.22.3"
 
       # The whole install needs a package that is not published, so only the
-      # two packages the check reads with are installed, next to the checkout.
+      # packages the check imports are installed, next to the checkout.
       - name: Install what the check needs
         run: |
-          PACKAGES=$(node -p "const all = { ...require('./package.json').dependencies, ...require('./package.json').devDependencies }; ['@lingui/format-po', '@messageformat/parser'].map((name) => name + '@' + all[name]).join(' ')")
+          PACKAGES=$(node scripts/locale-packages.mjs scripts/locales.mjs)
           mkdir "$RUNNER_TEMP/check"
           cd "$RUNNER_TEMP/check"
           npm init --yes > /dev/null

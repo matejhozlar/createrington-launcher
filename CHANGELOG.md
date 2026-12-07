@@ -1,3 +1,14 @@
+## v0.6.1 (2026-12-07)
+
+### Security
+
+- Stop a crafted status answer from a Minecraft server from closing the launcher
+
+### Internal
+
+- Fix the translation check failing on pull requests from outside contributors before it read any translation
+- Get the dependency checks passing again after a crate version was withdrawn and two new advisories without a fix appeared
+
 ## v0.6.0 (2026-12-06)
 
 ### Added

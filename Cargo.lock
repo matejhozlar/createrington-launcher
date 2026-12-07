@@ -695,7 +695,7 @@ dependencies = [
 
 [[package]]
 name = "createrington-launcher"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "launcher-api",
  "launcher-auth",
@@ -2543,7 +2543,7 @@ dependencies = [
 
 [[package]]
 name = "launcher-api"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "form_urlencoded",
  "httpdate",
@@ -2560,7 +2560,7 @@ dependencies = [
 
 [[package]]
 name = "launcher-auth"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "base64 0.22.1",
  "getrandom 0.3.4",
@@ -2583,7 +2583,7 @@ dependencies = [
 
 [[package]]
 name = "launcher-content"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "launcher-api",
  "launcher-core",
@@ -2599,7 +2599,7 @@ dependencies = [
 
 [[package]]
 name = "launcher-core"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "jiff 1.0.1",
  "launcher-testing",
@@ -2616,7 +2616,7 @@ dependencies = [
 
 [[package]]
 name = "launcher-game"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "launcher-api",
  "launcher-auth",
@@ -2638,7 +2638,7 @@ dependencies = [
 
 [[package]]
 name = "launcher-import"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "jiff 1.0.1",
  "launcher-api",
@@ -2657,7 +2657,7 @@ dependencies = [
 
 [[package]]
 name = "launcher-install"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "async-trait",
  "launcher-api",
@@ -2682,14 +2682,14 @@ dependencies = [
 
 [[package]]
 name = "launcher-nbt"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "thiserror 2.0.21",
 ]
 
 [[package]]
 name = "launcher-presence"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "launcher-core",
  "launcher-testing",
@@ -2703,7 +2703,7 @@ dependencies = [
 
 [[package]]
 name = "launcher-saves"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "flate2",
  "jiff 1.0.1",
@@ -2722,7 +2722,7 @@ dependencies = [
 
 [[package]]
 name = "launcher-schematics"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "base64 0.22.1",
  "flate2",
@@ -2743,7 +2743,7 @@ dependencies = [
 
 [[package]]
 name = "launcher-screenshots"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "arboard",
  "base64 0.22.1",
@@ -2762,7 +2762,7 @@ dependencies = [
 
 [[package]]
 name = "launcher-servers"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "base64 0.22.1",
  "hickory-resolver",
@@ -2782,7 +2782,7 @@ dependencies = [
 
 [[package]]
 name = "launcher-shortcuts"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "image",
  "launcher-core",
@@ -2801,7 +2801,7 @@ dependencies = [
 
 [[package]]
 name = "launcher-skins"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "base64 0.22.1",
  "image",
@@ -2820,7 +2820,7 @@ dependencies = [
 
 [[package]]
 name = "launcher-testing"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "launcher-core",
  "launcher-install",
@@ -3719,9 +3719,9 @@ dependencies = [
 
 [[package]]
 name = "pin-project-lite"
-version = "0.2.17"
+version = "0.2.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd"
+checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
 
 [[package]]
 name = "piper"
@@ -4454,9 +4454,9 @@ dependencies = [
 
 [[package]]
 name = "serde_json"
-version = "1.0.151"
+version = "1.0.157"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c841b55ecdae098c80dcae9cf767f6f8a0c2cdb3416bbef72181df4d0fe73f14"
+checksum = "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
 dependencies = [
  "itoa",
  "memchr",

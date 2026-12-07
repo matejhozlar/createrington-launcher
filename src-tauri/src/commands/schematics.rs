@@ -5,7 +5,7 @@ use launcher_install::{InstallError, Installers, Instance, InstanceId, Instances
 use std::collections::BTreeMap;
 
 use launcher_schematics::{
-    SaveAs, Schematic, SchematicBlock, SchematicView, Schematics, SchematicsError,
+    export_table, SaveAs, Schematic, SchematicBlock, SchematicView, Schematics, SchematicsError,
     SchematicsFailure, Swaps,
 };
 use serde::Serialize;
@@ -149,6 +149,14 @@ pub(crate) async fn schematic_save(
     found.usable()?;
     let save_as = name.map_or(SaveAs::Overwrite, SaveAs::New);
     Ok(schematics.save(&found, &file, swaps, save_as).await?)
+}
+
+#[tauri::command]
+pub(crate) async fn schematic_materials_export(
+    path: PathBuf,
+    rows: Vec<Vec<String>>,
+) -> Result<(), SchematicsFailure> {
+    Ok(export_table(path, rows).await?)
 }
 
 #[tauri::command]

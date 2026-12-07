@@ -41,6 +41,8 @@ pub enum SchematicsError {
     NameTaken,
     #[error("Could not save the schematic. Check that the disk is not full.")]
     Save(#[source] io::Error),
+    #[error("Could not save the list. Check that the disk is not full.")]
+    Export(#[source] io::Error),
     /// Work off the async runtime never answered: it panicked, or the launcher is closing.
     #[error("Working on the schematics stopped unexpectedly. Try again.")]
     Stopped(#[source] io::Error),
@@ -89,6 +91,7 @@ pub enum SchematicsFailureKind {
     Name,
     NameTaken,
     Save,
+    Export,
     Stopped,
     #[serde(untagged)]
     Install(InstallFailureKind),
@@ -110,6 +113,7 @@ impl SchematicsError {
             Self::Name => SchematicsFailureKind::Name,
             Self::NameTaken => SchematicsFailureKind::NameTaken,
             Self::Save(_) => SchematicsFailureKind::Save,
+            Self::Export(_) => SchematicsFailureKind::Export,
             Self::Stopped(_) => SchematicsFailureKind::Stopped,
             Self::Install(error) => SchematicsFailureKind::Install(error.kind()),
         }

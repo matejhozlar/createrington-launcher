@@ -26,6 +26,9 @@ toml = "1"
 ts-rs = { workspace = true, optional = true }
 zip = { workspace = true, features = ["deflate-flate2-zlib-rs"] }
 
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, features = ["Win32_Globalization"] }
+
 [dev-dependencies]
 launcher-testing = { path = "../testing", features = ["instances"] }
 tokio = { workspace = true, features = ["fs", "macros", "rt", "rt-multi-thread"] }

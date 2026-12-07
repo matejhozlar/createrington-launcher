@@ -5,6 +5,7 @@ mod blocks_bogies;
 mod bogeys;
 mod checklist;
 mod error;
+mod export;
 mod facing;
 mod flaps;
 mod frogports;
@@ -39,6 +40,7 @@ use serde::Serialize;
 
 pub use assets::SchematicBlock;
 pub use error::{SchematicsError, SchematicsFailure, SchematicsFailureKind};
+pub use export::export_table;
 pub use structure::{Material, StructureError, SubLevel};
 pub use swap::Swaps;
 pub use view::{ItemCount, MeshGroup, PaletteBlock, Part, SchematicView};

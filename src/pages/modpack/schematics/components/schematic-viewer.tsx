@@ -82,6 +82,7 @@ export function SchematicViewer({
   const [writing, setWriting] = useState(false);
   const [discarding, setDiscarding] = useState<Discarding | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const swaps = edits.file === schematic.file ? edits.value : NO_SWAPS;
   const picking = pick?.file === schematic.file ? pick.value : null;
   const swapCount = Object.keys(swaps).length;
@@ -135,7 +136,8 @@ export function SchematicViewer({
   const meta = sizeLine(schematic);
   const askDiscard = (then: (() => void) | null) => setDiscarding({ then });
   const guarded = (go: () => void) => (swapCount > 0 ? askDiscard(go) : go());
-  const layered = picking !== null || saving || discarding !== null || deleting;
+  const layered =
+    picking !== null || saving || discarding !== null || deleting || exporting;
   const changes = listNames(
     Object.entries(swaps).map(([fromId, toId]) => {
       const from = nameOf(fromId);
@@ -237,6 +239,7 @@ export function SchematicViewer({
           <ChevronRight />
         </IconButton>
         <MaterialsList
+          schematic={schematic.name}
           view={view}
           cleared={cleared}
           highlighted={highlighted}
@@ -265,6 +268,7 @@ export function SchematicViewer({
           onSwap={(id) => setPick({ file: schematic.file, value: id })}
           onUndo={undo}
           onClosePicker={() => setPick(null)}
+          onExporting={setExporting}
         />
       </div>
       <SaveSchematicDialog

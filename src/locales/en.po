@@ -135,6 +135,11 @@ msgstr "{count, plural, one {The launcher closed unexpectedly # time.} other {Th
 msgid "{count, plural, one {The world is moved to the recycle bin. Its backup is kept.} other {The world is moved to the recycle bin. Its # backups are kept.}}"
 msgstr "{count, plural, one {The world is moved to the recycle bin. Its backup is kept.} other {The world is moved to the recycle bin. Its # backups are kept.}}"
 
+#. A line of a copied list of materials, as in: 1024x Andesite Casing (create:andesite_casing)
+#: src/lib/materials-export.ts
+msgid "{count}x {name} ({id})"
+msgstr "{count}x {name} ({id})"
+
 #. The placeholder is a sentence that says why the game crashed
 #: src/screens/components/main-notice.tsx
 msgid "{crash} Share log uploads the log of your last game to mclo.gs, where anyone with the link can read it."
@@ -1150,6 +1155,10 @@ msgstr "Copy address"
 msgid "Copy all"
 msgstr "Copy all"
 
+#: src/pages/modpack/schematics/components/materials-export-menu.tsx
+msgid "Copy as text"
+msgstr "Copy as text"
+
 #: src/lib/skin-model/paint-labels.ts
 msgid "Copy body"
 msgstr "Copy body"
@@ -1215,6 +1224,10 @@ msgstr "Could not check the game files."
 #: src/lib/main-action.ts
 msgid "Could not check the instance."
 msgstr "Could not check the instance."
+
+#: src/pages/modpack/schematics/components/materials-export-menu.tsx
+msgid "Could not copy the list."
+msgstr "Could not copy the list."
 
 #: src/pages/library/hooks/use-custom-instance.ts
 msgid "Could not create the instance."
@@ -1401,6 +1414,11 @@ msgstr "Could not start the import."
 msgid "Could not write files"
 msgstr "Could not write files"
 
+#. Column of a saved list: how many of an item
+#: src/lib/materials-export.ts
+msgid "Count"
+msgstr "Count"
+
 #: src/components/site-search/filters-dialog.tsx
 msgid "Counting results"
 msgstr "Counting results"
@@ -1471,6 +1489,10 @@ msgstr "Creates a separate copy with the same mods, config and options."
 #: src/lib/saves.ts
 msgid "Creative"
 msgstr "Creative"
+
+#: src/lib/materials-export.ts
+msgid "CSV file"
+msgstr "CSV file"
 
 #: src/lib/settings-search.ts
 msgid "CurseForge"
@@ -1871,9 +1893,14 @@ msgstr "Everything is up to date"
 msgid "Exploded view"
 msgstr "Exploded view"
 
+#: src/pages/modpack/schematics/components/materials-export-menu.tsx
 #: src/pages/skins/components/skin-editor.tsx
 msgid "Export"
 msgstr "Export"
+
+#: src/pages/modpack/schematics/components/materials-export-menu.tsx
+msgid "Export the materials"
+msgstr "Export the materials"
 
 #: src/lib/downloads.ts
 msgid "Failed"
@@ -2085,6 +2112,11 @@ msgstr "How much memory this instance may use"
 #: src/pages/modpack/schematics/components/viewer-toolbar.tsx
 msgid "How to move"
 msgstr "How to move"
+
+#. Column of a saved list: the id of an item
+#: src/lib/materials-export.ts
+msgid "ID"
+msgstr "ID"
 
 #. Tab: add a skin from a file
 #: src/pages/modpack/contents/components/add-content-dialog.tsx
@@ -2673,6 +2705,10 @@ msgstr "Map data and waypoints"
 msgid "Materials"
 msgstr "Materials"
 
+#: src/pages/modpack/schematics/components/materials-export-menu.tsx
+msgid "Materials saved"
+msgstr "Materials saved"
+
 #: src/components/title-bar/title-bar.tsx
 msgid "Maximize"
 msgstr "Maximize"
@@ -2873,6 +2909,7 @@ msgstr "My skins"
 
 #. Column of the library table
 #: src/components/duplicate-instance-dialog.tsx
+#: src/lib/materials-export.ts
 #: src/pages/downloads/components/active-table.tsx
 #: src/pages/downloads/components/history-table.tsx
 #: src/pages/library/components/custom-tab.tsx
@@ -3942,6 +3979,10 @@ msgstr "Same as {twin}"
 #: src/pages/skins/components/skin-editor.tsx
 msgid "Save"
 msgstr "Save"
+
+#: src/pages/modpack/schematics/components/materials-export-menu.tsx
+msgid "Save as CSV"
+msgstr "Save as CSV"
 
 #: src/pages/modpack/schematics/components/save-schematic-dialog.tsx
 msgid "Save as new"

@@ -461,6 +461,7 @@ pub fn run() {
             commands::schematics::schematic_blocks,
             commands::schematics::schematic_block_icons,
             commands::schematics::schematic_save,
+            commands::schematics::schematic_materials_export,
             commands::schematics::schematic_thumbnail_keep,
             commands::schematics::schematic_atlas,
             commands::schematics::schematic_mesh_data,

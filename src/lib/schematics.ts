@@ -315,7 +315,10 @@ export function rowOf(block: {
   return block.listedAs ?? block.name;
 }
 
-function mostFirst(one: Material, other: Material): number {
+export function mostFirst(
+  one: { name: string; count: number },
+  other: { name: string; count: number },
+): number {
   return one.count !== other.count
     ? other.count - one.count
     : one.name.localeCompare(other.name);

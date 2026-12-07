@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.6.1",
+    "date": "2026-12-07",
+    "summary": "A Minecraft server can no longer close the launcher with a malformed status answer.",
+    "changes": [
+      {
+        "type": "fixed",
+        "title": "Launcher closing on a bad server answer",
+        "description": "A Minecraft server that sent a specially built status answer could close the launcher while it checked the server. The launcher now reads such an answer safely."
+      }
+    ]
+  },
+  {
     "version": "0.6.0",
     "date": "2026-12-06",
     "summary": "You can now translate the launcher in a window next to it, see your translation in the launcher as you type, and send it in.",

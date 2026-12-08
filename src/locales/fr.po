@@ -497,7 +497,7 @@ msgstr "<0>{first}</0> en dépend et pourrait cesser de fonctionner sans lui."
 
 #: src/pages/modpack/contents/components/delete-content-dialog.tsx
 msgid "<0>{more, plural, one {{first}, {second}, {third} and # more} other {{first}, {second}, {third} and # more}}</0> require it and may stop working without it."
-msgstr "<0>{more, plural, one {{first}, {second}, {third} et # autre} other {{first}, {second}, {third} et # autres}}</0> en dépendent et pourraient cesser de fonctionner sans lui."
+msgstr "{more, plural, one {<0>{first}, {second}, {third} et # autre</0> en dépendent et pourraient cesser de fonctionner sans lui.} other {<0>{first}, {second}, {third} et # autres</0> en dépendent et pourraient cesser de fonctionner sans lui.}}"
 
 #: src/components/content-detail/detail-gallery.tsx
 msgid "A picture of the project at full size"

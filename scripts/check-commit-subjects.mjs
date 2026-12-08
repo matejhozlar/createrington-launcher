@@ -2,8 +2,10 @@
 // four types, a known scope or none, a description that starts in lowercase
 // and ends without a period. With `--message <file>`
 // it reads one commit message (what the commit-msg hook runs); with
-// `--range <from>..<to>` it reads every commit in the range but merges (what CI
-// runs over a pull request). Subjects git writes itself are let through.
+// `--range <from>..<to>` it reads the commits written on the branch itself (what
+// CI runs over a pull request): a merge is skipped, and so is what it brings
+// in, which is how a pull request from outside keeps its author's own subjects.
+// Subjects git writes itself are let through.
 
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
@@ -48,7 +50,7 @@ function subjectOf(message) {
 function subjectsIn(range) {
   return execFileSync(
     "git",
-    ["log", "--no-merges", "--format=%h %s", range, "--"],
+    ["log", "--first-parent", "--no-merges", "--format=%h %s", range, "--"],
     { encoding: "utf8" },
   )
     .split("\n")

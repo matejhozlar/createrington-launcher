@@ -1,5 +1,22 @@
 [
   {
+    "version": "0.6.2",
+    "date": "2026-12-10",
+    "summary": "You can now export the materials of a schematic, and the launcher is available in French.",
+    "changes": [
+      {
+        "type": "added",
+        "title": "Export the materials of a schematic",
+        "description": "The materials list in the schematic viewer has a new export button. Copy the list as text to paste anywhere, or save it as a CSV file that opens in a spreadsheet. Parts that move are counted in."
+      },
+      {
+        "type": "added",
+        "title": "French translation",
+        "description": "The launcher is now almost fully translated into French. Pick French under Language in the Appearance settings."
+      }
+    ]
+  },
+  {
     "version": "0.6.1",
     "date": "2026-12-07",
     "summary": "A Minecraft server can no longer close the launcher with a malformed status answer.",

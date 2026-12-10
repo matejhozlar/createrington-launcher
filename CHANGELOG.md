@@ -1,3 +1,14 @@
+## v0.6.2 (2026-12-10)
+
+### Added
+
+- Add an export menu to the materials list of the schematic viewer that copies the list as text or saves it as a CSV file a spreadsheet opens as columns
+- Add the French translation of the launcher, almost complete, chosen under Language in Appearance
+
+### Internal
+
+- Check only the commit subjects written on a pull request's own branch, so a merged outside contribution keeps its author's subjects
+
 ## v0.6.1 (2026-12-07)
 
 ### Security

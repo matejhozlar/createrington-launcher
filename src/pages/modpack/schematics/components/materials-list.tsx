@@ -16,6 +16,7 @@ import {
   Skeleton,
 } from "@createrington/ui";
 import { ArrowLeftRight, Box, Undo2 } from "lucide-react";
+import { exportedItemsOf } from "@/lib/materials-export";
 import {
   countLabel,
   listNames,
@@ -33,8 +34,10 @@ import { CloseButton } from "@/components/ui/close-button";
 import { Hint } from "@/components/ui/hint";
 import { IconButton } from "@/components/ui/icon-button";
 import { Row } from "@/components/ui/row";
+import { MaterialsExportMenu } from "@/pages/modpack/schematics/components/materials-export-menu";
 
 interface MaterialsListProps {
+  schematic: string;
   view: SchematicViewRow | null;
   cleared: Material | null;
   highlighted: string | null;
@@ -45,6 +48,7 @@ interface MaterialsListProps {
   onSwap: (id: string) => void;
   onUndo: (id: string) => void;
   onClosePicker: () => void;
+  onExporting: (exporting: boolean) => void;
 }
 
 interface Listed {
@@ -98,6 +102,7 @@ function BlockIcon({
 }
 
 export function MaterialsList({
+  schematic,
   view,
   cleared,
   highlighted,
@@ -108,6 +113,7 @@ export function MaterialsList({
   onSwap,
   onUndo,
   onClosePicker,
+  onExporting,
 }: MaterialsListProps) {
   const list = useRef<HTMLDivElement>(null);
   const [asked, setAsked] = useState<Asked | null>(null);
@@ -141,6 +147,7 @@ export function MaterialsList({
     [view],
   );
   const placed = useMemo(() => (view ? placedBlocksOf(view) : []), [view]);
+  const exported = useMemo(() => (view ? exportedItemsOf(view) : []), [view]);
   const atlas = view?.atlasUrl ?? null;
   const picked =
     (picking !== null ? placed.find((block) => block.id === picking) : null) ??
@@ -241,9 +248,17 @@ export function MaterialsList({
       aria-label={t`Materials`}
       className="bg-card ring-edge flex min-h-0 w-66 shrink-0 flex-col overflow-hidden rounded-md ring-1"
     >
-      <div className="border-border flex h-10 shrink-0 items-center gap-1.5 border-b px-3.5 text-sm font-semibold">
+      <div className="border-border flex h-10 shrink-0 items-center gap-1.5 border-b pr-1.5 pl-3.5 text-sm font-semibold">
         {t`Materials`}
         {materials && <Count>{materials.length}</Count>}
+        <span className="flex-1" />
+        {exported.length > 0 && (
+          <MaterialsExportMenu
+            schematic={schematic}
+            items={exported}
+            onOpenChange={onExporting}
+          />
+        )}
       </div>
       <Popover
         open={popover}

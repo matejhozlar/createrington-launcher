@@ -195,7 +195,12 @@ export function ImportPickStep({
             ? ""
             : summaryLine(bytes, importing.ticked.size, !found.installs)}
         </p>
-        <Button variant="outline" size="sm" onClick={onClose}>
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={importing.starting}
+          onClick={onClose}
+        >
           {t`Cancel`}
         </Button>
         <Button

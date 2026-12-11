@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { i18n, type MessageDescriptor } from "@lingui/core";
 import { msg, t } from "@lingui/core/macro";
 import { Dialog, DialogDescription, DialogTitle } from "@createrington/ui";
@@ -126,7 +126,10 @@ function AddInstanceBody({
   onImported,
   onClose,
   onOpenSettings,
-}: Omit<AddInstanceDialogProps, "open">) {
+  onHold,
+}: Omit<AddInstanceDialogProps, "open"> & {
+  onHold: (held: boolean) => void;
+}) {
   const [tab, setTab] = useState<AddTab>("modpacks");
   const [detailOf, setDetailOf] = useState<PackHit | null>(null);
   const [creating, setCreating] = useState<string | null>(null);
@@ -141,6 +144,12 @@ function AddInstanceBody({
   const file = usePackFile(tab === "import", onCreated);
   const importing = useImport(tab === "import", onImported);
   const custom = useCustomInstance(tab === "custom", onCreated);
+  const starting = importing.starting;
+
+  useEffect(() => {
+    onHold(starting);
+    return () => onHold(false);
+  }, [starting, onHold]);
 
   function installPack(pack: FeaturedPack) {
     setCreating(pack.slug);
@@ -232,11 +241,12 @@ export function AddInstanceDialog({
   onClose,
   onOpenSettings,
 }: AddInstanceDialogProps) {
+  const [held, setHeld] = useState(false);
   return (
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        if (!next) onClose();
+        if (!next && !held) onClose();
       }}
     >
       <DialogContent
@@ -257,6 +267,7 @@ export function AddInstanceDialog({
             onCreated={onCreated}
             onImported={onImported}
             onClose={onClose}
+            onHold={setHeld}
           />
         )}
       </DialogContent>

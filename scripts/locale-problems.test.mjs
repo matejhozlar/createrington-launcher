@@ -82,6 +82,65 @@ describe("problemsOf", () => {
     expect(problem).toMatch(/^the braces do not form a message: /);
   });
 
+  test("refuses a number, date or time format the English does not have", () => {
+    const files = "{count, plural, one {# file} other {# files}}";
+
+    expect(problemsOf(files, "{count, number, integer} súborov")).toEqual([
+      "a value is used as the English does not use it: {count, number, integer}",
+    ]);
+    expect(problemsOf("Saved {when}", "Enregistré {when, date, ::Q}")).toEqual([
+      "a value is used as the English does not use it: {when, date, ::Q}",
+    ]);
+    expect(problemsOf("Saved {when}", "Uložené {when, time}")).toEqual([
+      "a value is used as the English does not use it: {when, time}",
+    ]);
+  });
+
+  test("refuses a choice by a value the English does not choose by", () => {
+    expect(
+      problemsOf("{loader} {version}", "{loader, select, other {x}} {version}"),
+    ).toEqual([
+      "a value is used as the English does not use it: {loader, select}",
+    ]);
+    expect(
+      problemsOf("{place} place", "{place, selectordinal, other {#.}} miesto"),
+    ).toEqual([
+      "a value is used as the English does not use it: {place, selectordinal}",
+    ]);
+    expect(
+      problemsOf(
+        "{place, selectordinal, one {#st} other {#th}} place",
+        "{place, selectordinal, other {#.}} miesto",
+      ),
+    ).toEqual([]);
+  });
+
+  test("takes a translation that counts by a number the English prints plain", () => {
+    expect(
+      problemsOf(
+        "Page {page} of {total}",
+        "{total, plural, one {Strana {page} z #} few {Strana {page} zo #} other {Strana {page} z #}}",
+      ),
+    ).toEqual([]);
+  });
+
+  test("refuses forms without one for every other number, also inside a form", () => {
+    const files = "{count, plural, one {# file} other {# files}}";
+
+    expect(problemsOf(files, "{count, plural, one {# súbor}}")).toEqual([
+      'no form for "other" in the forms of: count',
+    ]);
+    expect(problemsOf(files, "{count, plural, =1 {# súbor}}")).toEqual([
+      'no form for "other" in the forms of: count',
+    ]);
+    expect(
+      problemsOf(
+        "{worlds, plural, one {# world of {packs}} other {# worlds of {packs}}}",
+        "{worlds, plural, one {# svet} other {# svetov z {packs, plural, one {# balíka}}}}",
+      ),
+    ).toEqual(['no form for "other" in the forms of: packs']);
+  });
+
   test("refuses an element that is missing or added", () => {
     expect(
       problemsOf(

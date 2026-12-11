@@ -1,6 +1,11 @@
 import { parse } from "@messageformat/parser";
 import { expect, test } from "vitest";
-import { fieldOf, lettersOf, messageOfLetters } from "./apostrophes";
+import {
+  beforeSyntax,
+  fieldOf,
+  lettersOf,
+  messageOfLetters,
+} from "./apostrophes";
 
 const read = (message: string) =>
   parse(message).map((token) =>
@@ -30,6 +35,25 @@ test("writes apostrophes in a row twice, which the format reads as half as many"
   expect(messageOfLetters("a''b")).toBe("a''''b");
   expect(read(messageOfLetters("a''b"))).toEqual(["a''b"]);
   expect(messageOfLetters("a''{name}")).toBe("a''''{name}");
+});
+
+const formsOf = (first: string) => {
+  const [counted] = parse(`{n, plural, one {${first}} other {l'été}}`);
+  return "cases" in counted ? counted.cases.map((form) => form.key) : [];
+};
+
+test("writes the apostrophe a piece ends in twice where a brace follows it", () => {
+  expect(beforeSyntax("# fichier d'")).toBe("# fichier d''");
+  expect(beforeSyntax("x'''")).toBe("x''''");
+  expect(formsOf("d'")).toEqual(["one"]);
+  expect(formsOf(beforeSyntax("d'"))).toEqual(["one", "other"]);
+});
+
+test("leaves a piece that ends in a written apostrophe, a quote or a letter", () => {
+  expect(beforeSyntax("# fichier d''")).toBe("# fichier d''");
+  expect(beforeSyntax("is '#'")).toBe("is '#'");
+  expect(beforeSyntax("it's # file")).toBe("it's # file");
+  expect(beforeSyntax("")).toBe("");
 });
 
 test("reads a message back as it was typed", () => {

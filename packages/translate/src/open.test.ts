@@ -8,7 +8,7 @@ import {
   type FileRead,
 } from "./open";
 import { fileOf } from "./save";
-import { boxesOf, statusOf, typedOf, type Work } from "./work";
+import { boxesOf, messagesOf, statusOf, typedOf, type Work } from "./work";
 
 const HEAD = (code: string | null) => `msgid ""
 msgstr ""
@@ -176,6 +176,19 @@ test("a text typed here as the file has it is not counted", async () => {
     replaced: 0,
     faulty: 0,
   });
+});
+
+test("a text of the file that the launcher cannot compile comes in as a problem", async () => {
+  const { taking, source, download } = await taken(
+    HEAD("sk") + texts("Zahodiť", "Stiahnuť {version, date, ::Q}"),
+  );
+  const entry = source.catalogue.get(download);
+
+  expect(taking).toMatchObject({ fresh: 1, faulty: 1 });
+  expect(entry && statusOf(entry, taking.work)).toBe("problem");
+  expect(messagesOf([...source.catalogue.values()], taking.work)).toEqual(
+    messagesOf([...source.catalogue.values()], {}),
+  );
 });
 
 test("a text of the file with a problem comes in as one and stays out of a saved file", async () => {

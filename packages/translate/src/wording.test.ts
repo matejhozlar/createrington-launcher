@@ -33,6 +33,17 @@ test("words a brace without its pair, changed marks and an added address", () =>
   ]);
 });
 
+test("words forms without one for other numbers, and a value used as the English does not", () => {
+  const files = "{count, plural, one {# file} other {# files}}";
+
+  expect(problems(files, "{count, plural, one {# súbor}}")).toEqual([
+    'The forms of {count} have none for "other". The launcher needs it for every number the other forms leave out.',
+  ]);
+  expect(problems(files, "{count, number, integer} súborov")).toEqual([
+    "The English does not use a value this way: {count, number, integer}. Write the value plain, like {name}.",
+  ]);
+});
+
 test("says which box of a counted text lost what it has to carry", () => {
   const box = { kind: "box" as const, missing: ["{size}"] };
 

@@ -1,5 +1,5 @@
 import { parse, type Select, type Token } from "@messageformat/parser";
-import { fieldOf } from "./apostrophes";
+import { beforeSyntax, fieldOf, messageOfLetters } from "./apostrophes";
 import { madeOf } from "./made";
 import {
   boxOf,
@@ -70,14 +70,12 @@ const MARK = /<\/?\d+\/?>/g;
 
 const isPlural = (token: Token): token is Select => token.type === "plural";
 
-const twice = (apostrophes: string) => apostrophes + apostrophes;
-
-// An apostrophe right before a brace or a number sign opens a quote, so one
-// that is a letter of the text is written twice there.
 function quoted(text: string, counting: boolean, markFollows: boolean): string {
-  return text
-    .replace(markFollows ? /'+(?=[{}#])|'+$/g : /'+(?=[{}#])/g, twice)
-    .replace(counting ? /[{}#]+/g : /[{}]+/g, "'$&'");
+  const message = messageOfLetters(text);
+  return (markFollows ? beforeSyntax(message) : message).replace(
+    counting ? /[{}#]+/g : /[{}]+/g,
+    "'$&'",
+  );
 }
 
 function textIn(
@@ -245,7 +243,9 @@ export function isWhole(shape: Shape, model: Counted): boolean {
 }
 
 function counting(name: string, forms: Forms): string {
-  const cases = keysIn(forms).map((key) => `${key} {${forms[key]}}`);
+  const cases = keysIn(forms).map(
+    (key) => `${key} {${beforeSyntax(forms[key])}}`,
+  );
   return `{${name}, plural, ${cases.join(" ")}}`;
 }
 

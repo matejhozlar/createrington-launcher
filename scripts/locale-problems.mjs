@@ -11,6 +11,10 @@ function worded(fault) {
       return `the braces do not form a message: ${fault.reason}`;
     case "values":
       return `the values differ: ${listed(fault.given)} for ${listed(fault.wanted)}`;
+    case "forms":
+      return `no form for "other" in the forms of: ${listed(fault.values)}`;
+    case "uses":
+      return `a value is used as the English does not use it: ${listed(fault.given)}`;
     case "elements":
       return "the elements (<0>, </0>) differ from the English";
     default:

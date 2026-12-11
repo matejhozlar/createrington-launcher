@@ -147,6 +147,12 @@ test("the launcher draws what is typed, and the English while that cannot be dra
     "Delete <0>{name}</0>",
   );
   expect(shownOf(DISCARD, { discard: "" })).toBe("Discard");
+  expect(shownOf(DOWNLOAD, { download: "Stiahnuť {version, number, x}" })).toBe(
+    "Download {version}",
+  );
+  expect(
+    shownOf(DOWNLOAD, { download: "{version, plural, one {Stiahnuť}}" }),
+  ).toBe("Download {version}");
 });
 
 test("compiles the messages the launcher loads", () => {
@@ -156,6 +162,13 @@ test("compiles the messages the launcher loads", () => {
     download: ["Stiahnuť ", ["version"]],
     discard: ["Zahodiť"],
   });
+});
+
+test("a text the launcher's compiler refuses is a problem and is drawn in English", () => {
+  const work = { download: "Stiahnuť {version, date, ::Q}" };
+
+  expect(statusOf(DOWNLOAD, work)).toBe("problem");
+  expect(messagesOf([DOWNLOAD], work)).toEqual(messagesOf([DOWNLOAD], {}));
 });
 
 test("says what a typed text makes with the launcher's values", () => {

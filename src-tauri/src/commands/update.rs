@@ -10,6 +10,8 @@ use std::{
 use launcher_core::{
     causes::with_causes,
     config, files,
+    launch::{LaunchRequest, RestartNote},
+    time::seconds_now,
     update::{self, Downloading, Pace, Package},
 };
 use launcher_game::{Game, LauncherUpdates, Settings};
@@ -20,7 +22,7 @@ use tauri_plugin_updater::{Update, UpdaterExt};
 use crate::{
     error::{ShellError, ShellFailure},
     events::{self, EventName},
-    open,
+    open, plugins,
 };
 
 const CHECK_TIMEOUT: Duration = Duration::from_secs(5);
@@ -313,8 +315,31 @@ pub(crate) async fn update_install(app: AppHandle) -> Result<(), ShellFailure> {
     let bytes = downloaded(&claimed, &update, package).await?;
     let replacing = app.state::<Replacing>();
     let _now = replacing.begin(|| app.state::<Game>().is_any_running())?;
-    update.install(bytes).map_err(ShellError::from)?;
+    note_restart(&app).await;
+    if let Err(error) = update.install(bytes) {
+        forget_restart(&app).await;
+        return Err(ShellError::from(error).into());
+    }
     app.restart()
+}
+
+/// Leaves the note that keeps the start after the update from serving this start's shortcut again: the installer and `restart` both hand the new launcher this one's command line.
+async fn note_restart(app: &AppHandle) {
+    let Some(request) = LaunchRequest::from_args(plugins::launch_args()) else {
+        return;
+    };
+    let note = app.state::<RestartNote>().inner().clone();
+    let noted = files::blocking(|lost| lost, move || note.record(&request, seconds_now())).await;
+    if let Err(error) = noted {
+        log::warn!("could not note the restart for the update: {error}");
+    }
+}
+
+async fn forget_restart(app: &AppHandle) {
+    let note = app.state::<RestartNote>().inner().clone();
+    if let Err(error) = files::blocking(|lost| lost, move || note.clear()).await {
+        log::warn!("could not remove the note of the restart: {error}");
+    }
 }
 
 #[tauri::command]

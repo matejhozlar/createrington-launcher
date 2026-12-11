@@ -79,6 +79,20 @@ export type Outcome =
       retryAt: number | null;
     };
 
+export type Outcomes = ReadonlyMap<string, Outcome>;
+
+export function withOutcome(
+  outcomes: Outcomes,
+  instance: string,
+  outcome: Outcome | null,
+): Outcomes {
+  if (outcome === null && !outcomes.has(instance)) return outcomes;
+  const next = new Map(outcomes);
+  if (outcome === null) next.delete(instance);
+  else next.set(instance, outcome);
+  return next;
+}
+
 export type Ran = Exclude<Finished["purpose"], "check">;
 
 export function replacedNames(outcome: InstallOutcome): string[] {

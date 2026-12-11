@@ -147,6 +147,12 @@ test("the launcher draws what is typed, and the English while that cannot be dra
     "Delete <0>{name}</0>",
   );
   expect(shownOf(DISCARD, { discard: "" })).toBe("Discard");
+  expect(shownOf(DOWNLOAD, { download: "Stiahnuť {version, number, x}" })).toBe(
+    "Download {version}",
+  );
+  expect(
+    shownOf(DOWNLOAD, { download: "{version, plural, one {Stiahnuť}}" }),
+  ).toBe("Download {version}");
 });
 
 test("compiles the messages the launcher loads", () => {

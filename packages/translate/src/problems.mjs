@@ -6,6 +6,8 @@ import { parse } from "@messageformat/parser";
 /**
  * @typedef {{ kind: "braces", reason: string }
  *   | { kind: "values", wanted: string[], given: string[] }
+ *   | { kind: "forms", values: string[] }
+ *   | { kind: "uses", given: string[] }
  *   | { kind: "elements" }
  *   | { kind: "addresses", added: string[] }} Fault
  */
@@ -15,6 +17,37 @@ function namesOf(tokens) {
     if (token.type === "content" || token.type === "octothorpe") return [];
     const within = (token.cases ?? []).flatMap((form) => namesOf(form.tokens));
     return [token.arg, ...within];
+  });
+}
+
+const styleOf = (param) =>
+  (param ?? [])
+    .map((token) => (token.type === "content" ? token.value : ""))
+    .join("")
+    .trim();
+
+function written(token) {
+  if (token.type !== "function") return `{${token.arg}, ${token.type}}`;
+  const style = styleOf(token.param);
+  const format = style === "" ? token.key : `${token.key}, ${style}`;
+  return `{${token.arg}, ${format}}`;
+}
+
+// A plural stays out: a translation may count by a number the English prints plain.
+function usesOf(tokens) {
+  return tokens.flatMap((token) => {
+    const within = (token.cases ?? []).flatMap((form) => usesOf(form.tokens));
+    const told = token.type === "function" || token.type.startsWith("select");
+    return told ? [written(token), ...within] : within;
+  });
+}
+
+function withoutOther(tokens) {
+  return tokens.flatMap((token) => {
+    if (!token.cases) return [];
+    const within = token.cases.flatMap((form) => withoutOther(form.tokens));
+    const whole = token.cases.some((form) => form.key === "other");
+    return whole ? within : [token.arg, ...within];
   });
 }
 
@@ -52,7 +85,8 @@ function linksOf(text) {
 
 /**
  * What is wrong with a translation of an English message: it may reword and
- * reorder, but it carries the same values and elements and adds no address.
+ * reorder, but it carries the same values and elements, formats and chooses by
+ * a value only where the English does, and adds no address.
  *
  * @param {string} message
  * @param {string} translation
@@ -72,12 +106,19 @@ export function faultsOf(message, translation) {
   if (wanted.join() !== given.join()) {
     faults.push({ kind: "values", wanted, given });
   }
+  const formless = sorted(withoutOther(translated));
+  if (formless.length > 0) faults.push({ kind: "forms", values: formless });
+  const known = usesOf(english);
+  const unknown = sorted(
+    usesOf(translated).filter((use) => !known.includes(use)),
+  );
+  if (unknown.length > 0) faults.push({ kind: "uses", given: unknown });
   const marked = marksOf(english).map(signed);
   if (marksOf(translated).some((marks) => !marked.includes(signed(marks)))) {
     faults.push({ kind: "elements" });
   }
-  const known = new Set(linksOf(message));
-  const added = linksOf(translation).filter((link) => !known.has(link));
+  const linked = new Set(linksOf(message));
+  const added = linksOf(translation).filter((link) => !linked.has(link));
   if (added.length > 0) faults.push({ kind: "addresses", added });
   return faults;
 }

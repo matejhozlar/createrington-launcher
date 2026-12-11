@@ -164,6 +164,13 @@ test("compiles the messages the launcher loads", () => {
   });
 });
 
+test("a text the launcher's compiler refuses is a problem and is drawn in English", () => {
+  const work = { download: "Stiahnuť {version, date, ::Q}" };
+
+  expect(statusOf(DOWNLOAD, work)).toBe("problem");
+  expect(messagesOf([DOWNLOAD], work)).toEqual(messagesOf([DOWNLOAD], {}));
+});
+
 test("says what a typed text makes with the launcher's values", () => {
   expect(madeOf("Stiahnuť {version}", "sk", { version: "0.5.9" })).toBe(
     "Stiahnuť 0.5.9",

@@ -1,6 +1,7 @@
 import { useRef } from "react";
 import { fireEvent, screen } from "@testing-library/react";
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { unsavedWorkHolds } from "@/lib/unsaved-work";
 import type { CanvasKeys } from "@/lib/viewer-keys";
 import { renderWith } from "@/test/render";
 import { ViewerShell } from "./viewer-shell";
@@ -9,6 +10,7 @@ interface ShellProps {
   previous?: (() => void) | null;
   next?: (() => void) | null;
   onClose?: () => void;
+  holds?: () => boolean;
   layered?: boolean;
   keys?: CanvasKeys;
   buttons?: string[];
@@ -18,6 +20,7 @@ function Shell({
   previous = null,
   next = null,
   onClose = () => undefined,
+  holds,
   layered,
   keys,
   buttons = ["First", "Second", "Last"],
@@ -31,6 +34,7 @@ function Shell({
         previous={previous}
         next={next}
         onClose={onClose}
+        holds={holds}
         layered={layered}
         canvas={keys ? canvas : undefined}
       >
@@ -186,6 +190,29 @@ describe("ViewerShell", () => {
     await user.keyboard("{Escape}");
 
     expect(onClose).not.toHaveBeenCalled();
+  });
+});
+
+describe("ViewerShell with unsaved work", () => {
+  test("is asked before the work is left, with its newest answer, until it closes", () => {
+    const saved = vi.fn(() => false);
+    const unsaved = vi.fn(() => true);
+    const { rerender, unmount } = renderWith(<Shell holds={saved} />);
+
+    expect(unsavedWorkHolds()).toBe(false);
+    rerender(<Shell holds={unsaved} />);
+    expect(unsavedWorkHolds()).toBe(true);
+    expect(unsaved).toHaveBeenCalledOnce();
+
+    unmount();
+    expect(unsavedWorkHolds()).toBe(false);
+    expect(unsaved).toHaveBeenCalledOnce();
+  });
+
+  test("holds nothing when it has no work to lose", () => {
+    renderWith(<Shell />);
+
+    expect(unsavedWorkHolds()).toBe(false);
   });
 });
 

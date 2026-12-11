@@ -3,8 +3,7 @@ import progress from "../locales/progress.json";
 import { percentLabel } from "./format";
 import { SOURCE_LANGUAGE, type Language } from "./language";
 
-export const TRANSLATIONS_PAGE =
-  "https://github.com/matejhozlar/createrington-launcher";
+export const TRANSLATIONS_PAGE = "https://github.com/Createrington/launcher";
 export const TRANSLATING_GUIDE = `${TRANSLATIONS_PAGE}/blob/dev/CONTRIBUTING.md#translating`;
 export const TRANSLATIONS_FOLDER = "src/locales";
 const COMPLETE = 100;

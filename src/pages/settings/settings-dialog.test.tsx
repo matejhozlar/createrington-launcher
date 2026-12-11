@@ -327,7 +327,7 @@ describe("SettingsDialog", () => {
 
     expect(backend.argsOf("link_open")).toEqual([
       {
-        url: "https://github.com/matejhozlar/createrington-launcher",
+        url: "https://github.com/Createrington/launcher",
       },
     ]);
   });

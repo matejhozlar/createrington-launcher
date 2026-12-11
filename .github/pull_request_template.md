@@ -17,4 +17,4 @@ Nothing inside these comment marks shows in the pull request.
 
 ## License
 
-- [ ] I agree that this contribution may be used in the launcher under whatever license the project carries, the one of today and any it moves to, a more open one included, as [CONTRIBUTING.md](https://github.com/matejhozlar/createrington-launcher/blob/dev/CONTRIBUTING.md) says.
+- [ ] I agree that this contribution may be used in the launcher under whatever license the project carries, the one of today and any it moves to, a more open one included, as [CONTRIBUTING.md](https://github.com/Createrington/launcher/blob/dev/CONTRIBUTING.md) says.

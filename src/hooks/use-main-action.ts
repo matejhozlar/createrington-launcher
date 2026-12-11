@@ -45,10 +45,12 @@ import {
   settled,
   shownStatusOf,
   summary,
+  withOutcome,
   type Activity,
   type Finished,
   type InstallProgress,
   type Outcome,
+  type Outcomes,
   type Ran,
   type Refusal,
   type Retry,
@@ -116,6 +118,7 @@ const NOTHING_STARTED: Start = {
   playsAfterInstall: false,
   quiet: false,
 };
+const NO_OUTCOMES: Outcomes = new Map();
 const INSTALL_RECHECK_MS = 1000;
 const CONTENT_CLAIM_GRACE_MS = 10_000;
 
@@ -135,23 +138,25 @@ export function useMainAction(input: MainActionInput): MainAction {
   const [pack, setPack] = useState<PackState | null>(null);
   const [ready, setReady] = useState(false);
   const [activity, setActivity] = useState<Activity>(IDLE);
-  const [outcome, setOutcome] = useState<Outcome | null>(null);
+  const [outcomes, setOutcomes] = useState(NO_OUTCOMES);
   const [removals, setRemovals] = useState(0);
-  const [picked, setPicked] = useState<string | null>(null);
   const [lookedAt, setLookedAt] = useState<string | null>(null);
   const [checkedFor, setCheckedFor] = useState<string | null>(null);
   const [shown, setShown] = useState(instance);
   const latest = useLatest(input);
   const latestActivity = useLatest(activity);
-  const startedWith = useRef<Start>(NOTHING_STARTED);
+  const startedWith = useRef(new Map<string, Start>());
+  const picked = useRef(new Map<string, string | null>());
   const openings = useRef(0);
+  const outcome = outcomes.get(instance) ?? null;
 
   if (instance !== shown) {
     setShown(instance);
     setPack(null);
     setActivity(IDLE);
-    setOutcome(null);
-    setPicked(null);
+    if (retryOf(outcome) === "check") {
+      setOutcomes((now) => withOutcome(now, instance, null));
+    }
   }
 
   useLayoutEffect(() => {
@@ -163,15 +168,22 @@ export function useMainAction(input: MainActionInput): MainAction {
     return () => openings.current === mine;
   }, []);
 
+  const setOutcome = useCallback(
+    (next: Outcome | null) =>
+      setOutcomes((now) => withOutcome(now, instance, next)),
+    [instance],
+  );
+
   const fail = useCallback(
     (error: unknown, retry: Retry, isStillOpen: StillOpen) => {
       const after = afterFailure(error, retry);
       if (after.refused) latest.current.onRefused(after.refused);
+      const ran = retry !== "check";
+      if (after.outcome && (ran || isStillOpen())) setOutcome(after.outcome);
       if (!isStillOpen()) return;
       if (after.activity) setActivity(after.activity);
-      if (after.outcome) setOutcome(after.outcome);
     },
-    [latest],
+    [latest, setOutcome],
   );
 
   const check = useCallback(
@@ -326,13 +338,12 @@ export function useMainAction(input: MainActionInput): MainAction {
     const report = latest.current.onBackedUp;
     return startGame(instance, server, world, quiet).then((exit) => {
       if (exit.backups) report(exit.backups);
-      if (!isStillOpen()) return;
-      setActivity(IDLE);
       if (exit.end.kind === "crashed") {
         setOutcome(exit.end);
       } else if (exit.postExit) {
         setOutcome({ kind: "hook", failure: exit.postExit });
       }
+      if (isStillOpen()) setActivity(IDLE);
     });
   }
 
@@ -345,7 +356,7 @@ export function useMainAction(input: MainActionInput): MainAction {
   }
 
   function start(started: Start) {
-    startedWith.current = started;
+    startedWith.current.set(instance, started);
     if (refusal === "apply") {
       openApplyPage().catch(showFailure);
       return;
@@ -394,7 +405,7 @@ export function useMainAction(input: MainActionInput): MainAction {
 
   function join(server: string) {
     const isStillOpen = watchOpening();
-    startedWith.current = NOTHING_STARTED;
+    startedWith.current.set(instance, NOTHING_STARTED);
     setOutcome(null);
     play(isStillOpen, { ...NOTHING_STARTED, server }).catch((error: unknown) =>
       fail(error, "action", isStillOpen),
@@ -430,7 +441,7 @@ export function useMainAction(input: MainActionInput): MainAction {
   }
 
   function pick(version: string | null) {
-    setPicked(version);
+    picked.current.set(instance, version);
     void runInstall(
       version === null && pack?.installed ? "update" : "install",
       () =>
@@ -462,8 +473,10 @@ export function useMainAction(input: MainActionInput): MainAction {
 
   function retry() {
     const again = retryOf(outcome);
-    if (again === "action") start({ ...startedWith.current, quiet: false });
-    else if (again === "release") pick(picked);
+    if (again === "action") {
+      const started = startedWith.current.get(instance) ?? NOTHING_STARTED;
+      start({ ...started, quiet: false });
+    } else if (again === "release") pick(picked.current.get(instance) ?? null);
     else if (again === "repair") repair();
     else if (again === "remove") remove();
     else if (again === "check") {

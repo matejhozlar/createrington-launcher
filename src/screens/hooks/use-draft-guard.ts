@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import type { InstanceState } from "@/hooks/use-instance";
 import type { Navigation } from "@/hooks/use-navigation";
 import { isSamePlayer } from "@/lib/auth";
+import { unsavedWorkHolds } from "@/lib/unsaved-work";
 import { onCloseRequested } from "@/lib/window";
 
 interface DraftGuardInput {
@@ -19,6 +20,7 @@ export function useDraftGuard({
   const staying = useRef<() => boolean>(() => false);
 
   function stays(): boolean {
+    if (unsavedWorkHolds()) return true;
     if (settingsOpen && settings.draft.holds()) return true;
     return navigation.page === "options" && options.draft.holds();
   }

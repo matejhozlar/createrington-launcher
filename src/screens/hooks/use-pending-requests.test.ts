@@ -205,6 +205,26 @@ describe("usePendingRequests", () => {
     await waitFor(() => expect(backend.argsOf("window_show")).toHaveLength(1));
   });
 
+  test("waits for the check of an instance that still shows an earlier failed install", () => {
+    const { launch, go, onDone } = start({
+      pending: LAUNCH,
+      action: {
+        checked: false,
+        outcome: {
+          kind: "failed",
+          message: "One file has to be downloaded by hand.",
+          retry: "release",
+          manual: [],
+          retryAt: null,
+        },
+      },
+    });
+
+    expect(onDone).not.toHaveBeenCalled();
+    expect(go).not.toHaveBeenCalled();
+    expect(launch).not.toHaveBeenCalled();
+  });
+
   test("shows the window when a quiet start ends in a failure before the game is up", async () => {
     const { launch, change, backend } = start({ pending: LAUNCH });
     expect(launch).toHaveBeenCalledOnce();

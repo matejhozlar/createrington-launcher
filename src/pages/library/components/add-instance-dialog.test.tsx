@@ -1,6 +1,11 @@
 import { screen, waitFor } from "@testing-library/react";
 import { describe, expect, test, vi } from "vitest";
 import type { Membership } from "@/lib/auth";
+import type {
+  FoundInstance,
+  ImportHolding,
+  ImportStarted,
+} from "@/lib/importing";
 import type { Instance } from "@/lib/instances";
 import type { PackHits } from "@/lib/modpacks";
 import type { FeaturedPack } from "@/lib/packs";
@@ -37,11 +42,43 @@ const SEARCH: Commands = {
   minecraft_versions: ["1.21.1", "1.20.1"],
 };
 
+const COGS: FoundInstance = {
+  launcher: "modrinth",
+  name: "Cogs & Steam",
+  folder: "C:/ModrinthApp/profiles/Cogs & Steam",
+  minecraftVersion: "1.21.1",
+  loader: "neoforge-21.1.222",
+  pack: null,
+  existing: [],
+  installs: false,
+  lastPlayed: 200,
+  worlds: 1,
+  memoryMb: null,
+  iconUrl: null,
+};
+
+const WORLDS: ImportHolding = {
+  kind: "worlds",
+  entries: ["saves"],
+  count: 1,
+  memoryMb: null,
+  second: 0,
+  off: 0,
+  names: ["New World"],
+};
+
+const STARTED: ImportStarted = {
+  instance: { id: "cogs-steam", name: "Cogs & Steam" } as Instance,
+  installs: false,
+};
+
 interface Setup {
   membership?: Membership;
   featuredFailed?: boolean;
   onInstallPack?: (pack: FeaturedPack) => Promise<void>;
   onCreated?: (instance: Instance) => Promise<void>;
+  onImported?: (started: ImportStarted) => Promise<void>;
+  onClose?: () => void;
   commands?: Commands;
 }
 
@@ -50,6 +87,8 @@ function renderDialog({
   featuredFailed = false,
   onInstallPack = () => Promise.resolve(),
   onCreated = () => Promise.resolve(),
+  onImported = () => Promise.resolve(),
+  onClose = () => undefined,
   commands = {},
 }: Setup = {}) {
   return renderWith(
@@ -62,8 +101,8 @@ function renderDialog({
       content={DEFAULT_CONTENT}
       onInstallPack={onInstallPack}
       onCreated={onCreated}
-      onImported={() => Promise.resolve()}
-      onClose={() => undefined}
+      onImported={onImported}
+      onClose={onClose}
       onOpenSettings={() => undefined}
     />,
     { ...SEARCH, ...commands },
@@ -73,6 +112,31 @@ function renderDialog({
 async function openFeatured(setup: Setup = {}) {
   const rendered = renderDialog(setup);
   await rendered.user.click(screen.getByRole("tab", { name: "Createrington" }));
+  return rendered;
+}
+
+async function startImport(setup: Setup, start: unknown) {
+  const rendered = renderDialog({
+    ...setup,
+    commands: {
+      import_scan: ({ launcher }: Args) => ({
+        launcher,
+        installed: true,
+        found: launcher === "modrinth" ? [COGS] : [],
+      }),
+      import_holdings: [WORLDS],
+      import_sizes: [{ kind: "worlds", bytes: 4096 }],
+      import_start: start,
+    },
+  });
+  const { user } = rendered;
+  await user.click(screen.getByRole("tab", { name: "Import" }));
+  await user.click(
+    await screen.findByRole("button", { name: "Import Cogs & Steam" }),
+  );
+  const importButton = await screen.findByRole("button", { name: "Import" });
+  await waitFor(() => expect(importButton).toHaveProperty("disabled", false));
+  await user.click(importButton);
   return rendered;
 }
 
@@ -229,5 +293,40 @@ describe("AddInstanceDialog", () => {
     expect(
       screen.queryByText("The instance folder could not be made."),
     ).toBeNull();
+  });
+
+  test("stays open while an import is starting", async () => {
+    const answer = deferred<ImportStarted>();
+    const onClose = vi.fn();
+    const onImported = vi.fn(() => Promise.resolve());
+    const { user } = await startImport(
+      { onClose, onImported },
+      () => answer.promise,
+    );
+
+    expect(screen.getByRole("button", { name: "Cancel" })).toHaveProperty(
+      "disabled",
+      true,
+    );
+    expect(screen.queryByRole("button", { name: "Close" })).toBeNull();
+    await user.keyboard("{Escape}");
+    expect(onClose).not.toHaveBeenCalled();
+
+    answer.resolve(STARTED);
+    await waitFor(() => expect(onImported).toHaveBeenCalledWith(STARTED));
+  });
+
+  test("closes again once an import could not be started", async () => {
+    const onClose = vi.fn();
+    const { user } = await startImport(
+      { onClose },
+      fails({ kind: "io", message: "The folder is locked." }),
+    );
+    expect(await screen.findByText("The folder is locked.")).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await user.click(screen.getByRole("button", { name: "Close" }));
+
+    expect(onClose).toHaveBeenCalledTimes(2);
   });
 });

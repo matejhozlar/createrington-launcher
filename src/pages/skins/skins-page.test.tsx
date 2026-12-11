@@ -7,6 +7,7 @@ import { InstanceContext, type InstanceState } from "@/hooks/use-instance";
 import type { Profile } from "@/lib/auth";
 import { hexOf } from "@/lib/skin-model/paint";
 import type { OfferedSkins, PlayerSkin, SavedSkin } from "@/lib/skins";
+import { unsavedWorkHolds } from "@/lib/unsaved-work";
 import { deferred, fails } from "@/test/backend";
 import { renderWith } from "@/test/render";
 import { sizeEveryElement } from "@/test/sized";
@@ -559,6 +560,13 @@ describe("SkinsPage", () => {
         name: "Cancel",
       }),
     );
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    act(() => expect(unsavedWorkHolds()).toBe(true));
+    await user.click(
+      within(
+        screen.getByRole("alertdialog", { name: "Discard changes?" }),
+      ).getByRole("button", { name: "Cancel" }),
+    );
     await user.click(within(editor()).getByRole("button", { name: "Save" }));
 
     await waitFor(() =>
@@ -571,6 +579,7 @@ describe("SkinsPage", () => {
         },
       ]),
     );
+    act(() => expect(unsavedWorkHolds()).toBe(false));
     await user.click(
       within(editor()).getByRole("button", { name: "Close the editor" }),
     );

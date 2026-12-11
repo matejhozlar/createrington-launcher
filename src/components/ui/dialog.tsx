@@ -25,6 +25,20 @@ const SIZES = {
     "flex h-[clamp(37.5rem,80vh,52rem)] w-[clamp(47.5rem,70vw,68rem)] flex-col gap-0 p-0 sm:max-w-[calc(100%-2rem)]",
 } as const;
 
+type Outside = Parameters<
+  NonNullable<ComponentProps<typeof Content>["onInteractOutside"]>
+>[0];
+
+function sparingToasts(given?: (event: Outside) => void) {
+  return (event: Outside) => {
+    given?.(event);
+    const pressed = event.target;
+    if (pressed instanceof Element && pressed.closest("[data-toast]")) {
+      event.preventDefault();
+    }
+  };
+}
+
 function takingFocus(given?: (event: Event) => void) {
   return (event: Event) => {
     given?.(event);
@@ -38,6 +52,7 @@ export function DialogContent({
   className,
   size = "fit",
   onOpenAutoFocus,
+  onInteractOutside,
   ...props
 }: ComponentProps<typeof Content> & { size?: keyof typeof SIZES }) {
   return (
@@ -45,6 +60,7 @@ export function DialogContent({
       {...props}
       className={cn(BELOW_TITLE_BAR, SIZES[size], className)}
       onOpenAutoFocus={takingFocus(onOpenAutoFocus)}
+      onInteractOutside={sparingToasts(onInteractOutside)}
     />
   );
 }

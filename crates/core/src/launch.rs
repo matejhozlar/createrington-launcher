@@ -1,11 +1,21 @@
-use serde::Serialize;
+use std::{
+    fs, io,
+    path::{Path, PathBuf},
+};
+
+use serde::{Deserialize, Serialize};
+
+use crate::{
+    files::missing_is_fine,
+    state::{self, Versioned},
+};
 
 const PLAY: &str = "--play";
 const SERVER: &str = "--server";
 const WORLD: &str = "--world";
 
 /// What a shortcut asks the launcher to start: an instance, and the server the game joins or the world it opens once it is up.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "bindings", derive(ts_rs::TS), ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct LaunchRequest {
@@ -58,9 +68,125 @@ impl LaunchRequest {
     }
 }
 
+const RESTART_FILE: &str = "restart.json";
+// An update is installed and the launcher is up again within a minute or two. A note older than
+// this is of a restart that never came, and the start is one the player asked for.
+const RESTART_WITHIN_SECS: u64 = 600;
+
+#[derive(Debug, Serialize, Deserialize)]
+struct Restart {
+    at: u64,
+    request: LaunchRequest,
+}
+
+impl Versioned for Restart {
+    const FORMAT: u32 = 1;
+}
+
+/// A note in the launcher's data folder that the launcher is about to start itself again, as it does for an update, and the request it was started with. Such a start comes with the command line of the one before it, so without the note it would serve the shortcut's request a second time.
+#[derive(Debug, Clone)]
+pub struct RestartNote {
+    path: PathBuf,
+}
+
+impl RestartNote {
+    pub fn in_folder(folder: &Path) -> Self {
+        Self {
+            path: folder.join(RESTART_FILE),
+        }
+    }
+
+    /// Notes the request this start came with, before the launcher starts itself again. Blocks.
+    pub fn record(&self, request: &LaunchRequest, at: u64) -> io::Result<()> {
+        let restart = Restart {
+            at,
+            request: request.clone(),
+        };
+        state::write_compact(&self.path, &restart)
+    }
+
+    /// Takes the note away, for a restart that did not happen. Blocks.
+    pub fn clear(&self) -> io::Result<()> {
+        missing_is_fine(fs::remove_file(&self.path))
+    }
+
+    /// Whether a start that comes with `request` at `now` is the restart the note was left for: the same request, within ten minutes of the note. The note is gone afterwards. Blocks.
+    pub fn take_for(&self, request: &LaunchRequest, now: u64) -> bool {
+        let noted = state::read::<Restart>(&self.path).ok().flatten();
+        if let Err(error) = self.clear() {
+            log::warn!("could not remove the note of a restart: {error}");
+        }
+        noted.is_some_and(|restart| {
+            restart.request == *request && now.saturating_sub(restart.at) <= RESTART_WITHIN_SECS
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    use launcher_testing::Scratch;
+
     use super::*;
+
+    fn shortcut() -> LaunchRequest {
+        LaunchRequest {
+            instance: "abc".into(),
+            server: Some("mc.example.com".into()),
+            world: None,
+        }
+    }
+
+    #[test]
+    fn a_start_after_a_noted_restart_is_that_restart_once() {
+        let dir = Scratch::new("restart");
+        let note = RestartNote::in_folder(&dir);
+        note.record(&shortcut(), 1_000).unwrap();
+
+        assert!(note.take_for(&shortcut(), 1_090));
+        assert!(!note.take_for(&shortcut(), 1_091));
+        assert!(!dir.join(RESTART_FILE).exists());
+    }
+
+    #[test]
+    fn a_start_without_a_note_or_after_a_cleared_one_is_the_players() {
+        let dir = Scratch::new("restart");
+        let note = RestartNote::in_folder(&dir);
+
+        assert!(!note.take_for(&shortcut(), 1_000));
+        note.record(&shortcut(), 1_000).unwrap();
+        note.clear().unwrap();
+        note.clear().unwrap();
+        assert!(!note.take_for(&shortcut(), 1_001));
+    }
+
+    #[test]
+    fn another_request_or_a_late_start_is_the_players_and_takes_the_note() {
+        let dir = Scratch::new("restart");
+        let note = RestartNote::in_folder(&dir);
+        let other = LaunchRequest {
+            server: None,
+            ..shortcut()
+        };
+
+        note.record(&shortcut(), 1_000).unwrap();
+        assert!(!note.take_for(&other, 1_001));
+        assert!(!note.take_for(&shortcut(), 1_002));
+
+        note.record(&shortcut(), 1_000).unwrap();
+        assert!(!note.take_for(&shortcut(), 1_000 + RESTART_WITHIN_SECS + 1));
+        note.record(&shortcut(), 1_000).unwrap();
+        assert!(note.take_for(&shortcut(), 1_000 + RESTART_WITHIN_SECS));
+    }
+
+    #[test]
+    fn an_unreadable_note_is_cleared_and_names_no_restart() {
+        let dir = Scratch::new("restart");
+        let note = RestartNote::in_folder(&dir);
+        fs::write(dir.join(RESTART_FILE), "not json").unwrap();
+
+        assert!(!note.take_for(&shortcut(), 1_000));
+        assert!(!dir.join(RESTART_FILE).exists());
+    }
 
     #[test]
     fn reads_an_instance_and_a_server() {

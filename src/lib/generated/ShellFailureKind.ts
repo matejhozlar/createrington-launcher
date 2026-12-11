@@ -13,6 +13,7 @@ export type ShellFailureKind =
   | "update-running"
   | "manual-update"
   | "update-game-running"
+  | "update-work-running"
   | "update-stopped"
   | "update-signature"
   | "update-network"

@@ -67,7 +67,7 @@ function start(setup: Setup = {}) {
         state,
         settingsOpen: setup.settingsOpen ?? false,
       }),
-    { "plugin:window|destroy": null, window_hide_for_game: false },
+    { "plugin:window|destroy": null, window_hide_on_close: false },
   );
   stopFollowing = followCloseRequests();
   return {

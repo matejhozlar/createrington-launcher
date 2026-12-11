@@ -252,6 +252,7 @@ export function AddInstanceDialog({
       <DialogContent
         size="large"
         className="text-sm"
+        showCloseButton={!held}
         onInteractOutside={keepOpenOnTitleBar}
         onOpenAutoFocus={(event) => event.preventDefault()}
       >

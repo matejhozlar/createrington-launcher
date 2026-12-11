@@ -308,8 +308,8 @@ describe("AddInstanceDialog", () => {
       "disabled",
       true,
     );
+    expect(screen.queryByRole("button", { name: "Close" })).toBeNull();
     await user.keyboard("{Escape}");
-    await user.click(screen.getByRole("button", { name: "Close" }));
     expect(onClose).not.toHaveBeenCalled();
 
     answer.resolve(STARTED);
@@ -325,7 +325,8 @@ describe("AddInstanceDialog", () => {
     expect(await screen.findByText("The folder is locked.")).toBeTruthy();
 
     await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await user.click(screen.getByRole("button", { name: "Close" }));
 
-    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledTimes(2);
   });
 });

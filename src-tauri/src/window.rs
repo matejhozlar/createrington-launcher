@@ -158,7 +158,7 @@ pub(crate) fn put_away(app: &AppHandle, how: WhilePlaying) -> bool {
 }
 
 fn is_busy(app: &AppHandle) -> bool {
-    commands::is_work_on(app) || update::is_downloading(app)
+    commands::is_work_on(app) || update::holds_a_close(app)
 }
 
 /// Hides the window in place of ending the launcher when an end would cut off a game or the launcher's work. `false` when nothing would be cut off, or the window could not be hidden: the close then ends the launcher.

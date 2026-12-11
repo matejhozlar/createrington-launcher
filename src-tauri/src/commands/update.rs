@@ -38,8 +38,24 @@ pub(crate) struct ShortcutStart(pub bool);
 #[derive(Default)]
 pub(crate) struct UpdateProgress(Mutex<Option<UpdateDownload>>);
 
+/// What a download of an update is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Purpose {
+    /// The launcher installs it and starts again.
+    Replace,
+    /// The package is saved for the player to install.
+    Save,
+}
+
+impl Purpose {
+    /// Whether a close of the window waits for the download. One that ends in a restart does not: the launcher would come back right after the player closed it, and the update is offered again at the next start.
+    fn holds_a_close(self) -> bool {
+        self == Self::Save
+    }
+}
+
 #[derive(Default)]
-pub(crate) struct RunningUpdate(Mutex<Option<Arc<Downloading>>>);
+pub(crate) struct RunningUpdate(Mutex<Option<(Arc<Downloading>, Purpose)>>);
 
 /// Whether an update is replacing the launcher right now. Asked for a game after it counts as running, and set before `update_install` asks whether a game runs, so of the two that start in the same moment one always loses.
 #[derive(Default)]
@@ -202,7 +218,14 @@ pub(crate) fn is_downloading(app: &AppHandle) -> bool {
     locked(&app.state::<UpdateProgress>().0).is_some()
 }
 
-fn set_running(app: &AppHandle, running: Option<Arc<Downloading>>) {
+/// Whether a download of an update is on that a close of the window waits for.
+pub(crate) fn holds_a_close(app: &AppHandle) -> bool {
+    locked(&app.state::<RunningUpdate>().0)
+        .as_ref()
+        .is_some_and(|(_, purpose)| purpose.holds_a_close())
+}
+
+fn set_running(app: &AppHandle, running: Option<(Arc<Downloading>, Purpose)>) {
     *locked(&app.state::<RunningUpdate>().0) = running;
 }
 
@@ -212,9 +235,9 @@ struct Claimed<'a> {
 }
 
 impl<'a> Claimed<'a> {
-    fn new(app: &'a AppHandle, limit: u64) -> Self {
+    fn new(app: &'a AppHandle, limit: u64, purpose: Purpose) -> Self {
         let running = Arc::new(Downloading::new(limit));
-        set_running(app, Some(running.clone()));
+        set_running(app, Some((running.clone(), purpose)));
         Self { app, running }
     }
 }
@@ -318,7 +341,7 @@ pub(crate) async fn update_install(app: AppHandle) -> Result<(), ShellFailure> {
         claim(&mut progress, pending.as_ref(), refusal_now(&app))?
     };
     let package = package();
-    let claimed = Claimed::new(&app, size_limit(&update, package));
+    let claimed = Claimed::new(&app, size_limit(&update, package), Purpose::Replace);
     let bytes = downloaded(&claimed, &update, package).await?;
     let replacing = app.state::<Replacing>();
     let _now = replacing.begin(|| refusal_now(&app))?;
@@ -359,7 +382,7 @@ pub(crate) async fn update_download(app: AppHandle) -> Result<String, ShellFailu
         claim(&mut progress, pending.as_ref(), None)?
     };
     let package = package();
-    let claimed = Claimed::new(&app, size_limit(&update, package));
+    let claimed = Claimed::new(&app, size_limit(&update, package), Purpose::Save);
     let folder = downloads(&app)?;
     let update = as_published(update, package).await?;
     let bytes = downloaded(&claimed, &update, package).await?;
@@ -377,7 +400,7 @@ pub(crate) async fn update_download(app: AppHandle) -> Result<String, ShellFailu
 
 #[tauri::command]
 pub(crate) fn update_stop(running: State<'_, RunningUpdate>) {
-    if let Some(running) = locked(&running.0).as_ref() {
+    if let Some((running, _)) = locked(&running.0).as_ref() {
         running.stop();
     }
 }
@@ -449,6 +472,12 @@ mod tests {
         assert!(now.is_ok() && is_on());
         drop(now);
         assert!(!is_on());
+    }
+
+    #[test]
+    fn a_close_waits_for_a_package_being_saved_and_not_for_one_that_ends_in_a_restart() {
+        assert!(Purpose::Save.holds_a_close());
+        assert!(!Purpose::Replace.holds_a_close());
     }
 
     #[test]

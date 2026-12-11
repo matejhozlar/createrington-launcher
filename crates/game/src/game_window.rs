@@ -160,7 +160,7 @@ pub enum OnClose {
     Quit,
     /// The window hides and the launcher stays until the game is over: the run still needs it.
     HideForGame,
-    /// The window hides and the launcher stays until its work is done, which an end now would cut off: a run of an instance, a change of a world, the download of its own update.
+    /// The window hides and the launcher stays until its work is done, which an end now would cut off: a run of an instance, a change of a world, an update being saved as a package.
     HideForWork,
 }
 

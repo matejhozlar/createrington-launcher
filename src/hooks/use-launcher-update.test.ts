@@ -24,6 +24,12 @@ const GAME_RUNNING = {
   message: "Minecraft is running. Close it, then update the launcher.",
 };
 
+const WORK_RUNNING = {
+  kind: "update-work-running",
+  message:
+    "The launcher is still working on an instance or a world. Let it finish, then update the launcher.",
+};
+
 function start(commands: Commands) {
   return renderHookWith(() => useLauncherUpdate(), {
     update_at_start: false,
@@ -261,24 +267,27 @@ describe("useLauncherUpdate", () => {
     });
   });
 
-  test("an update refused while a game runs offers no download", async () => {
-    const { result } = start({
-      update_check: OFFER,
-      update_install: fails(GAME_RUNNING),
-    });
-    await waitFor(() =>
-      expect(result.current.available?.state.status).toBe("offered"),
-    );
+  test.each([GAME_RUNNING, WORK_RUNNING])(
+    "an update refused while a game or the launcher's work runs offers no download: $kind",
+    async (refusal) => {
+      const { result } = start({
+        update_check: OFFER,
+        update_install: fails(refusal),
+      });
+      await waitFor(() =>
+        expect(result.current.available?.state.status).toBe("offered"),
+      );
 
-    act(() => result.current.install());
-    await waitFor(() =>
-      expect(result.current.available?.state).toEqual({
-        status: "failed",
-        error: GAME_RUNNING.message,
-        downloadHelps: false,
-      }),
-    );
-  });
+      act(() => result.current.install());
+      await waitFor(() =>
+        expect(result.current.available?.state).toEqual({
+          status: "failed",
+          error: refusal.message,
+          downloadHelps: false,
+        }),
+      );
+    },
+  );
 
   test("marks an update that failed its safety check, whether it was installed or downloaded", async () => {
     const { result } = start({

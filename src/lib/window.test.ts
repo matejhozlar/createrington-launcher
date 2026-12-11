@@ -4,7 +4,7 @@ import { fails, mockBackend, resetBackend } from "@/test/backend";
 import { followCloseRequests, onCloseRequested } from "./window";
 
 const DESTROY = "plugin:window|destroy";
-const HIDE = "window_hide_for_game";
+const HIDE = "window_hide_on_close";
 const GONE = { kind: "io", message: "The launcher did not answer." };
 
 let stop: () => void = () => undefined;
@@ -28,7 +28,7 @@ afterEach(async () => {
 });
 
 describe("a request to close the window", () => {
-  test("closes the window when no game runs", async () => {
+  test("closes the window when the launcher has nothing an end would cut off", async () => {
     const backend = start(false);
 
     await requestClose();
@@ -37,7 +37,7 @@ describe("a request to close the window", () => {
     expect(backend.argsOf(HIDE)).toHaveLength(1);
   });
 
-  test("leaves the window to the launcher when it was hidden for a running game", async () => {
+  test("leaves the window to the launcher when it was hidden for a game or for work that still runs", async () => {
     const backend = start(true);
 
     await requestClose();

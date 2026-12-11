@@ -29,7 +29,8 @@ function failed(error: unknown): UpdateState {
     error: failureText(error, t`Could not install the update.`),
     downloadHelps:
       !hasKind(error, "update-signature") &&
-      !hasKind(error, "update-game-running"),
+      !hasKind(error, "update-game-running") &&
+      !hasKind(error, "update-work-running"),
   };
 }
 

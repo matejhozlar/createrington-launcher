@@ -48,12 +48,15 @@ pub(crate) struct Replacing(AtomicBool);
 struct ReplacingNow<'a>(&'a Replacing);
 
 impl Replacing {
-    fn begin(&self, is_any_running: impl FnOnce() -> bool) -> Result<ReplacingNow<'_>, ShellError> {
+    fn begin(
+        &self,
+        refusal: impl FnOnce() -> Option<ShellError>,
+    ) -> Result<ReplacingNow<'_>, ShellError> {
         self.0.store(true, Ordering::SeqCst);
         let now = ReplacingNow(self);
-        match is_any_running() {
-            true => Err(ShellError::UpdateGameRunning),
-            false => Ok(now),
+        match refusal() {
+            Some(refused) => Err(refused),
+            None => Ok(now),
         }
     }
 }
@@ -161,12 +164,18 @@ fn installs_itself(installs_at_start: bool, required: bool, manual: bool, playin
     installs_at_start && !required && !manual && !playing
 }
 
-fn refusal_of(manual: bool, playing: bool) -> Option<ShellError> {
-    match (manual, playing) {
-        (true, _) => Some(ShellError::ManualUpdate),
-        (false, true) => Some(ShellError::UpdateGameRunning),
-        (false, false) => None,
+fn refusal_of(manual: bool, playing: bool, working: bool) -> Option<ShellError> {
+    match (manual, playing, working) {
+        (true, _, _) => Some(ShellError::ManualUpdate),
+        (false, true, _) => Some(ShellError::UpdateGameRunning),
+        (false, false, true) => Some(ShellError::UpdateWorkRunning),
+        (false, false, false) => None,
     }
+}
+
+fn refusal_now(app: &AppHandle) -> Option<ShellError> {
+    let playing = app.state::<Game>().is_any_running();
+    refusal_of(is_manual(), playing, super::is_work_on(app))
 }
 
 fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -306,15 +315,13 @@ pub(crate) async fn update_install(app: AppHandle) -> Result<(), ShellFailure> {
         let pending = app.state::<PendingUpdate>();
         let mut progress = locked(&progress.0);
         let pending = locked(&pending.0);
-        let playing = app.state::<Game>().is_any_running();
-        let refusal = refusal_of(is_manual(), playing);
-        claim(&mut progress, pending.as_ref(), refusal)?
+        claim(&mut progress, pending.as_ref(), refusal_now(&app))?
     };
     let package = package();
     let claimed = Claimed::new(&app, size_limit(&update, package));
     let bytes = downloaded(&claimed, &update, package).await?;
     let replacing = app.state::<Replacing>();
-    let _now = replacing.begin(|| app.state::<Game>().is_any_running())?;
+    let _now = replacing.begin(|| refusal_now(&app))?;
     note_restart(&app).await;
     if let Err(error) = update.install(bytes) {
         forget_restart(&app).await;
@@ -397,32 +404,48 @@ mod tests {
     }
 
     #[test]
-    fn an_update_is_refused_while_a_game_runs_and_a_manual_one_whatever_runs() {
-        let refused = |manual, playing| refusal_of(manual, playing).map(|error| error.kind());
+    fn an_update_is_refused_while_a_game_or_work_runs_and_a_manual_one_whatever_runs() {
+        let refused = |manual, playing, working| {
+            refusal_of(manual, playing, working).map(|error| error.kind())
+        };
 
-        assert_eq!(refused(false, false), None);
+        assert_eq!(refused(false, false, false), None);
         assert_eq!(
-            refused(false, true),
+            refused(false, true, false),
             Some(ShellFailureKind::UpdateGameRunning)
         );
-        assert_eq!(refused(true, true), Some(ShellFailureKind::ManualUpdate));
-        assert_eq!(refused(true, false), Some(ShellFailureKind::ManualUpdate));
+        assert_eq!(
+            refused(false, true, true),
+            Some(ShellFailureKind::UpdateGameRunning)
+        );
+        assert_eq!(
+            refused(false, false, true),
+            Some(ShellFailureKind::UpdateWorkRunning)
+        );
+        assert_eq!(
+            refused(true, true, true),
+            Some(ShellFailureKind::ManualUpdate)
+        );
+        assert_eq!(
+            refused(true, false, false),
+            Some(ShellFailureKind::ManualUpdate)
+        );
     }
 
     #[test]
-    fn the_launcher_is_replaced_only_without_a_game_and_counts_as_being_so_before_it_asks() {
+    fn the_launcher_is_replaced_only_when_nothing_refuses_and_counts_as_being_so_before_it_asks() {
         let replacing = Replacing::default();
         let is_on = || replacing.0.load(Ordering::SeqCst);
 
         let refused = replacing.begin(|| {
             assert!(is_on());
-            true
+            Some(ShellError::UpdateWorkRunning)
         });
-        assert!(matches!(refused, Err(ShellError::UpdateGameRunning)));
+        assert!(matches!(refused, Err(ShellError::UpdateWorkRunning)));
         drop(refused);
         assert!(!is_on());
 
-        let now = replacing.begin(|| false);
+        let now = replacing.begin(|| None);
         assert!(now.is_ok() && is_on());
         drop(now);
         assert!(!is_on());

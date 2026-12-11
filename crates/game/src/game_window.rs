@@ -153,6 +153,51 @@ impl AfterGame {
     }
 }
 
+/// What a close of the launcher's window does, once nothing unsaved holds the player.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OnClose {
+    /// The launcher ends.
+    Quit,
+    /// The window hides and the launcher stays until the game is over: the run still needs it.
+    HideForGame,
+    /// The window hides and the launcher stays until its work is done, which an end now would cut off: a run of an instance, a change of a world, the download of its own update.
+    HideForWork,
+}
+
+impl OnClose {
+    pub fn of(playing: bool, working: bool) -> Self {
+        match (playing, working) {
+            (true, _) => Self::HideForGame,
+            (false, true) => Self::HideForWork,
+            (false, false) => Self::Quit,
+        }
+    }
+}
+
+/// What a launcher whose window was closed over its work does when it looks again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AfterWork {
+    /// The work is still on.
+    Wait,
+    /// The window is back, so the launcher is the player's again and ends when they close it.
+    Shown,
+    /// A game runs now: the launcher ends with it, as one closed while the game ran does.
+    Playing,
+    /// The work is done and nobody brought the window back: the launcher ends, as the close asked.
+    Quit,
+}
+
+impl AfterWork {
+    pub fn of(hidden: bool, playing: bool, working: bool) -> Self {
+        match (hidden, playing, working) {
+            (false, _, _) => Self::Shown,
+            (true, true, _) => Self::Playing,
+            (true, false, true) => Self::Wait,
+            (true, false, false) => Self::Quit,
+        }
+    }
+}
+
 /// The window the game opens, as the launch asks for it: the instance's own choices over the launcher's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct GameWindow {
@@ -250,6 +295,28 @@ mod tests {
         still_hidden: false,
         still_busy: false,
     };
+
+    #[test]
+    fn a_close_ends_the_launcher_only_when_nothing_would_be_cut_off() {
+        assert_eq!(OnClose::of(false, false), OnClose::Quit);
+        assert_eq!(OnClose::of(false, true), OnClose::HideForWork);
+        assert_eq!(OnClose::of(true, false), OnClose::HideForGame);
+        assert_eq!(OnClose::of(true, true), OnClose::HideForGame);
+    }
+
+    #[test]
+    fn a_launcher_closed_over_its_work_ends_when_the_work_is_done() {
+        assert_eq!(AfterWork::of(true, false, true), AfterWork::Wait);
+        assert_eq!(AfterWork::of(true, false, false), AfterWork::Quit);
+    }
+
+    #[test]
+    fn a_window_that_came_back_or_a_game_takes_the_end_over() {
+        assert_eq!(AfterWork::of(false, false, false), AfterWork::Shown);
+        assert_eq!(AfterWork::of(false, true, true), AfterWork::Shown);
+        assert_eq!(AfterWork::of(true, true, false), AfterWork::Playing);
+        assert_eq!(AfterWork::of(true, true, true), AfterWork::Playing);
+    }
 
     #[test]
     fn a_window_that_was_not_put_away_stays_as_it_is() {

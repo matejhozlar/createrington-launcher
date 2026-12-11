@@ -32,8 +32,8 @@ export function closeWindow(): Promise<void> {
 
 const refusals = new Set<() => boolean>();
 
-export function hideWindowForGame(): Promise<boolean> {
-  return invoke<boolean>("window_hide_for_game");
+export function hideWindowOnClose(): Promise<boolean> {
+  return invoke<boolean>("window_hide_on_close");
 }
 
 export function onCloseRequested(refuses: () => boolean): () => void {
@@ -50,7 +50,7 @@ export function followCloseRequests(): () => void {
         event.preventDefault();
         return;
       }
-      const hidden = await hideWindowForGame().catch(() => false);
+      const hidden = await hideWindowOnClose().catch(() => false);
       if (hidden) event.preventDefault();
     }),
   );

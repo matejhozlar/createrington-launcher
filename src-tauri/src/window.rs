@@ -1,17 +1,35 @@
-use std::sync::{Mutex, PoisonError};
+use std::{
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Mutex, PoisonError,
+    },
+    time::Duration,
+};
 
-use launcher_game::{AfterGame, Game, InterfaceScale, Language, Theme, WhilePlaying};
+use launcher_game::{
+    AfterGame, AfterWork, Game, InterfaceScale, Language, OnClose, Theme, WhilePlaying,
+};
 use launcher_install::Layout;
 use tauri::{window::Color, AppHandle, LogicalSize, Manager, WebviewWindow};
+
+use crate::commands::{self, update};
 
 const MAIN_WINDOW: &str = "main";
 const DARK_BACKGROUND: Color = Color(15, 15, 19, 255);
 const OLED_BACKGROUND: Color = Color(0, 0, 0, 255);
 const LIGHT_BACKGROUND: Color = Color(244, 244, 246, 255);
+const WORK_LOOKED_AT_EVERY: Duration = Duration::from_secs(1);
+// The window starts its runs one after the other, and between two of them the launcher is at
+// nothing for a moment. Two looks apart tell that gap from the end of the work.
+const IDLE_LOOKS_TO_END: u32 = 2;
 
 /// Whether the player closed the window during the run that is going on. Never locked on the main thread: `settle_after_game` holds it while it asks the window whether it is hidden, and only the main thread answers that.
 #[derive(Default)]
 pub(crate) struct ClosedWhilePlaying(Mutex<bool>);
+
+/// Whether a launcher whose window was closed over its work is waiting for that work to end, so that one watch of it runs and not one per close.
+#[derive(Default)]
+pub(crate) struct ClosedWhileWorking(AtomicBool);
 
 pub(crate) struct WindowAfterGame {
     pub closed_by_player: bool,
@@ -139,20 +157,68 @@ pub(crate) fn put_away(app: &AppHandle, how: WhilePlaying) -> bool {
     true
 }
 
-pub(crate) fn hide_for_game(app: &AppHandle) -> bool {
+fn is_busy(app: &AppHandle) -> bool {
+    commands::is_work_on(app) || update::is_downloading(app)
+}
+
+/// Hides the window in place of ending the launcher when an end would cut off a game or the launcher's work. `false` when nothing would be cut off, or the window could not be hidden: the close then ends the launcher.
+pub(crate) fn hide_on_close(app: &AppHandle) -> bool {
     let closed = app.state::<ClosedWhilePlaying>();
     let mut closed = closed.0.lock().unwrap_or_else(PoisonError::into_inner);
-    if !app.state::<Game>().is_any_running() {
+    let on_close = OnClose::of(app.state::<Game>().is_any_running(), is_busy(app));
+    if on_close == OnClose::Quit || !main(app).is_some_and(|window| window.hide().is_ok()) {
         return false;
     }
-    let hidden = main(app).is_some_and(|window| window.hide().is_ok());
-    if hidden {
+    if on_close == OnClose::HideForGame {
         *closed = true;
         log::info!(
             "the window was closed while the game runs, the launcher stays until the run is over"
         );
+    } else {
+        log::info!(
+            "the window was closed while the launcher works, the launcher stays until the work is done"
+        );
+        end_after_work(app);
     }
-    hidden
+    true
+}
+
+fn end_after_work(app: &AppHandle) {
+    if app
+        .state::<ClosedWhileWorking>()
+        .0
+        .swap(true, Ordering::SeqCst)
+    {
+        return;
+    }
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let mut idle_looks = 0;
+        loop {
+            tokio::time::sleep(WORK_LOOKED_AT_EVERY).await;
+            let playing = app.state::<Game>().is_any_running();
+            match AfterWork::of(is_main_hidden(&app), playing, is_busy(&app)) {
+                AfterWork::Wait => idle_looks = 0,
+                AfterWork::Shown => break,
+                AfterWork::Playing => {
+                    let closed = app.state::<ClosedWhilePlaying>();
+                    *closed.0.lock().unwrap_or_else(PoisonError::into_inner) = true;
+                    break;
+                }
+                AfterWork::Quit => {
+                    idle_looks += 1;
+                    if idle_looks == IDLE_LOOKS_TO_END {
+                        log::info!("the launcher closes now that its work is done");
+                        app.exit(0);
+                        break;
+                    }
+                }
+            }
+        }
+        app.state::<ClosedWhileWorking>()
+            .0
+            .store(false, Ordering::SeqCst);
+    });
 }
 
 pub(crate) fn settle_after_game(app: &AppHandle, after: impl FnOnce(WindowAfterGame) -> AfterGame) {

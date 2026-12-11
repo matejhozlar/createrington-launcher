@@ -291,6 +291,7 @@ pub fn run() {
         .manage(startup)
         .manage(PendingUpdate::default())
         .manage(window::ClosedWhilePlaying::default())
+        .manage(window::ClosedWhileWorking::default())
         .manage(UpdateProgress::default())
         .manage(RunningUpdate::default())
         .manage(Replacing::default())
@@ -354,7 +355,7 @@ pub fn run() {
             commands::launcher::log_frontend,
             commands::launcher::logs_open,
             commands::launcher::window_show,
-            commands::launcher::window_hide_for_game,
+            commands::launcher::window_hide_on_close,
             commands::troubleshooting::data_open,
             commands::troubleshooting::cache_usage,
             commands::troubleshooting::cache_clear,

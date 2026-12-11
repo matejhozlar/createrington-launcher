@@ -85,8 +85,8 @@ pub(crate) fn window_show(app: AppHandle) {
 // Async although it awaits nothing: on the main thread it would wait for a lock whose holder
 // waits for the main thread, and the launcher would freeze.
 #[tauri::command]
-pub(crate) async fn window_hide_for_game(app: AppHandle) -> bool {
-    window::hide_for_game(&app)
+pub(crate) async fn window_hide_on_close(app: AppHandle) -> bool {
+    window::hide_on_close(&app)
 }
 
 #[tauri::command]

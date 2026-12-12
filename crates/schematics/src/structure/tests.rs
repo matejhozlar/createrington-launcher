@@ -1133,6 +1133,42 @@ fn a_string_that_is_kept_takes_the_room_of_its_bytes() {
 }
 
 #[test]
+fn a_palette_entry_a_block_gets_for_its_data_takes_the_room_of_the_state_it_copies() {
+    const ITEMS: usize = 1000;
+    let keys: Vec<String> = (0..100).map(|number| format!("p{number}")).collect();
+    let properties: Vec<(&str, &str)> = keys.iter().map(|key| (key.as_str(), "x")).collect();
+    let bogeys = |style_of: &dyn Fn(usize) -> usize| -> Vec<u8> {
+        let blocks: Vec<Vec<u8>> = (0..ITEMS)
+            .map(|number| {
+                let style = string(&style_of(number).to_string());
+                let data = compound(&[entry(STRING, "BogeyStyle", &style)]);
+                let nbt = compound(&[entry(COMPOUND, "BogeyData", &data)]);
+                copycat([number as i32, 0, 0], 0, &nbt)
+            })
+            .collect();
+        let palette = [state("railways:doubleaxle_bogey", &properties)];
+        structure_of(ITEMS as i32, &palette, &blocks, &[])
+    };
+    let each_its_own = bogeys(&|number| number);
+    let all_alike = bogeys(&|_| 0);
+    let copies = ITEMS * (size_of::<State>() + properties.len() * size_of::<(String, String)>());
+    let within = |file: &[u8], room: usize| read_within(file, true, room);
+
+    assert_eq!(
+        within(&each_its_own, copies - 1).map(drop),
+        Err(StructureError::TooLarge)
+    );
+    let (read, _) = within(&each_its_own, MAX_BUILT).unwrap();
+    assert_eq!(read.palette.len(), 1 + ITEMS);
+    let (read, _) = within(&all_alike, copies - 1).unwrap();
+    assert_eq!(
+        read.palette.len(),
+        2,
+        "blocks with the same data share an entry"
+    );
+}
+
+#[test]
 fn an_id_longer_than_any_a_mod_names_is_refused() {
     let stone = || vec![state("minecraft:stone", &[])];
     let with_data = |tag: Vec<u8>| {

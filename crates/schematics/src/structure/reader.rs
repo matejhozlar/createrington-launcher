@@ -3,8 +3,8 @@ use std::collections::BTreeMap;
 use launcher_nbt::{NbtError, BYTE, COMPOUND, DOUBLE, FLOAT, INT, INT_ARRAY, LIST, STRING};
 
 use super::{
-    Belt, Block, Bogey, Casing, Data, Frogport, Material, State, StructureError, Target, Template,
-    AIR, BRACKET_MATERIAL, MATERIAL, MAX_BEAMS, MAX_ID,
+    Belt, Block, Bogey, Casing, Data, Frogport, Material, Room, State, StructureError, Target,
+    Template, AIR, BRACKET_MATERIAL, MATERIAL, MAX_BEAMS, MAX_ID,
 };
 use crate::{
     facing::Facing,
@@ -23,7 +23,7 @@ const COPYCAT_BRACKET: &str = "createmoregirder:copycat_bracket";
 pub(super) struct Reader<'a> {
     nbt: launcher_nbt::Reader<'a>,
     depth: usize,
-    room: usize,
+    room: Room,
 }
 
 macro_rules! numbers {
@@ -35,8 +35,8 @@ macro_rules! numbers {
 }
 
 impl<'a> Reader<'a> {
-    /// A reader that stands in the root compound, before its first tag, with `room` bytes for what is built from the file.
-    pub(super) fn at_root(bytes: &'a [u8], room: usize) -> Result<Self, StructureError> {
+    /// A reader that stands in the root compound, before its first tag, with `room` for what is built from the file.
+    pub(super) fn at_root(bytes: &'a [u8], room: Room) -> Result<Self, StructureError> {
         let mut nbt = launcher_nbt::Reader::at_root(bytes)?;
         nbt.skip_string()?;
         Ok(Self {
@@ -62,20 +62,17 @@ impl<'a> Reader<'a> {
         let size = count
             .checked_mul(size_of::<T>())
             .ok_or(StructureError::TooLarge)?;
-        self.take_bytes(size)
+        self.room.take(size)
+    }
+
+    /// The room the file has left once it is read, for what is built from its records afterwards.
+    pub(super) fn room_left(&self) -> Room {
+        self.room
     }
 
     /// Takes the room of a name that is kept: the key of a property, the part of a copycat.
     pub(super) fn take_room_for(&mut self, name: &str) -> Result<(), StructureError> {
-        self.take_bytes(name.len())
-    }
-
-    fn take_bytes(&mut self, size: usize) -> Result<(), StructureError> {
-        self.room = self
-            .room
-            .checked_sub(size)
-            .ok_or(StructureError::TooLarge)?;
-        Ok(())
+        self.room.take(name.len())
     }
 
     /// A string the reader keeps, with the room its bytes take. Without it a record of 48 bytes holds a string of 196 KB.

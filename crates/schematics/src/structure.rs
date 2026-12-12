@@ -1,5 +1,5 @@
 use std::{
-    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
+    collections::{hash_map::Entry, BTreeMap, BTreeSet, HashMap, HashSet},
     io::{self, Read},
 };
 
@@ -58,6 +58,21 @@ pub enum StructureError {
     LongId,
 }
 
+/// What a file may still have built from it, in bytes. Whatever is kept for the file takes its size out first, and a file that asks for more than is left is refused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) struct Room(usize);
+
+impl Room {
+    pub(crate) fn of(bytes: usize) -> Self {
+        Self(bytes)
+    }
+
+    pub(crate) fn take(&mut self, bytes: usize) -> Result<(), StructureError> {
+        self.0 = self.0.checked_sub(bytes).ok_or(StructureError::TooLarge)?;
+        Ok(())
+    }
+}
+
 /// The key a copycat with one material stores it under; a copycat of several parts keys each part by its property.
 pub(crate) const MATERIAL: &str = "material";
 /// The key the block a copycat bracket copies is stored under, next to the materials of the block the bracket holds.
@@ -71,6 +86,19 @@ pub(crate) struct State {
     pub(crate) data: Data,
     /// For a girder, what the blocks around it add to its look.
     pub(crate) girder: Option<Girder>,
+}
+
+impl State {
+    /// A copy of the state for a palette entry of its own, with the room it takes: the state, its name and its properties. What its data holds took its room when a block's data was read, and no copy is made without a block of its own.
+    pub(crate) fn copied(&self, room: &mut Room) -> Result<Self, StructureError> {
+        let properties: usize = self
+            .properties
+            .iter()
+            .map(|(key, value)| size_of::<(String, String)>() + key.len() + value.len())
+            .sum();
+        room.take(size_of::<Self>() + self.name.len() + properties)?;
+        Ok(self.clone())
+    }
 }
 
 /// What a block's data says of its look and of the items it holds. Blocks of one state whose data differs here get a palette entry each.
@@ -178,6 +206,8 @@ pub(crate) struct Structure {
     pub(crate) entities: Vec<Entity>,
     /// The entities of the sub-levels that the main structure does not list too.
     pub(crate) moving_entities: Vec<Entity>,
+    /// What the file has left to build, for the palette entries a girder gets after the read.
+    pub(crate) room: Room,
 }
 
 /// A part of a schematic that moves on its own in the game: a box of blocks with its own place and turn. Either what Sable calls a sub-level, such as a turret on a swivel bearing, or the blocks a contraption carries, such as a cannon's barrel or what a bearing turns.
@@ -243,7 +273,8 @@ fn read_within(
     keep_blocks: bool,
     room: usize,
 ) -> Result<(Structure, usize), StructureError> {
-    let mut root = Reader::at_root(bytes, room)?.template(keep_blocks, false)?;
+    let mut reader = Reader::at_root(bytes, Room::of(room))?;
+    let mut root = reader.template(keep_blocks, false)?;
     let moving = std::mem::take(&mut root.sub_levels);
     let listed = std::mem::take(&mut root.entities);
     let mut placing = Placing {
@@ -251,6 +282,7 @@ fn read_within(
         block_entities: BTreeSet::new(),
         counted: 0,
         keep_blocks,
+        room: reader.room_left(),
     };
     let (size, blocks) = placing.place(root)?.ok_or(StructureError::NotAStructure)?;
     let mut sub_levels = Vec::new();
@@ -316,6 +348,7 @@ fn read_within(
         sub_levels,
         entities,
         moving_entities,
+        room: placing.room,
     };
     Ok((structure, placing.counted))
 }
@@ -358,6 +391,7 @@ struct Placing {
     block_entities: BTreeSet<String>,
     counted: usize,
     keep_blocks: bool,
+    room: Room,
 }
 
 impl Placing {
@@ -423,16 +457,18 @@ impl Placing {
                     struts::settled(read, &state.name, &state.properties, [x, y, z], &block_at);
             }
             if data != Data::default() {
-                let palette = &mut self.palette;
-                index = *with_data
-                    .entry((index, data))
-                    .or_insert_with_key(|(index, data)| {
-                        palette.push(State {
+                index = match with_data.entry((index, data)) {
+                    Entry::Occupied(known) => *known.get(),
+                    Entry::Vacant(new) => {
+                        let (plain, data) = new.key();
+                        let state = State {
                             data: data.clone(),
-                            ..palette[*index].clone()
-                        });
-                        palette.len() - 1
-                    });
+                            ..self.palette[*plain].copied(&mut self.room)?
+                        };
+                        self.palette.push(state);
+                        *new.insert(self.palette.len() - 1)
+                    }
+                };
             }
             blocks.extend([x as u32, y as u32, z as u32, index as u32]);
         }

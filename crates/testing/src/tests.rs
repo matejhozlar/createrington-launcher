@@ -2,7 +2,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
-    net::TcpStream,
+    net::{TcpListener, TcpStream},
 };
 
 use super::*;
@@ -122,6 +122,20 @@ async fn held_page_is_answered_once_released() {
 async fn unreachable_url_refuses_the_connection() {
     let url = unreachable_url();
     let address = url.strip_prefix("http://").unwrap();
+    assert!(TcpStream::connect(address).await.is_err());
+}
+
+#[tokio::test]
+async fn nobody_can_listen_on_the_port_of_unreachable_url() {
+    let url = unreachable_url();
+    let address = url.strip_prefix("http://").unwrap();
+
+    let taken = TcpListener::bind(address).await.map(drop);
+
+    assert_eq!(
+        taken.map_err(|error| error.kind()),
+        Err(std::io::ErrorKind::AddrInUse)
+    );
     assert!(TcpStream::connect(address).await.is_err());
 }
 

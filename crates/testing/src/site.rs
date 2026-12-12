@@ -6,7 +6,7 @@ use std::{
 
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
-    net::{TcpListener, TcpStream},
+    net::{TcpListener, TcpSocket, TcpStream},
 };
 
 use crate::LOOK_AGAIN;
@@ -81,10 +81,13 @@ pub async fn read_request(stream: &mut TcpStream) -> Option<Request> {
     Some(request)
 }
 
-/// The address of a port nobody listens on, so that a request to it fails to connect.
+/// The address of a port nobody listens on, so that a request to it fails to connect. The port stays bound, without a listener, until the process ends: a port given back could go to the server of a test that runs next to this one, which would answer the request.
 pub fn unreachable_url() -> String {
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    format!("http://{}", listener.local_addr().unwrap())
+    let socket = TcpSocket::new_v4().unwrap();
+    socket.bind(SocketAddr::from(([127, 0, 0, 1], 0))).unwrap();
+    let address = socket.local_addr().unwrap();
+    std::mem::forget(socket);
+    format!("http://{address}")
 }
 
 /// The address of a server that takes every connection and never answers.

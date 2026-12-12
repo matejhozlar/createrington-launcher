@@ -157,6 +157,10 @@ describe("OptionsPage", () => {
     rerender(page("other", "Other pack"));
 
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+
+    rerender(page("pack", "Createrington"));
+
+    expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(remove).not.toHaveBeenCalled();
   });
 

@@ -2,6 +2,7 @@ import { useState } from "react";
 
 export function useHeldFor<T>(instance: string) {
   const [held, setHeld] = useState<{ of: string; value: T } | null>(null);
+  if (held !== null && held.of !== instance) setHeld(null);
   const value = held?.of === instance ? held.value : null;
 
   function hold(next: T | null) {

@@ -1,6 +1,5 @@
 import { i18n } from "@lingui/core";
 import { t } from "@lingui/core/macro";
-import { useState } from "react";
 import { Switch } from "@createrington/ui";
 import { Copy, FolderOpen, Share2, Trash2, Wrench } from "lucide-react";
 import type { OptionsForm } from "@/pages/modpack/options/hooks/use-options-form";
@@ -9,6 +8,7 @@ import { HooksRows } from "@/pages/modpack/options/components/hooks-rows";
 import { JvmRows } from "@/pages/modpack/options/components/jvm-rows";
 import { OverrideRow } from "@/pages/modpack/options/components/override-row";
 import { WindowRows } from "@/pages/modpack/options/components/window-rows";
+import { useOpenFor } from "@/hooks/use-held-for";
 import type { LogShare } from "@/hooks/use-log-share";
 import type { MainAction } from "@/hooks/use-main-action";
 import { openInstanceFolder } from "@/lib/instances";
@@ -53,8 +53,8 @@ export function OptionsPage({
   const { stored, draft } = form;
   const launcherMb = launcherSetting ?? stored?.memory.launcherMb ?? 0;
   const values = draft.values;
-  const [confirmingRemoval, setConfirmingRemoval] = useState(false);
-  const [duplicating, setDuplicating] = useState(false);
+  const [confirmingRemoval, setConfirmingRemoval] = useOpenFor(instance);
+  const [duplicating, setDuplicating] = useOpenFor(instance);
   const chooseCustom = (customMb: number) => draft.change({ customMb });
   const remove = t`Remove instance`;
   const duplicate = t({

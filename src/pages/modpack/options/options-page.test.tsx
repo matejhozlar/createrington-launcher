@@ -132,6 +132,34 @@ describe("OptionsPage", () => {
     ).toBeTruthy();
   });
 
+  test("closes the removal confirm when another instance is shown under it", async () => {
+    const remove = vi.fn();
+    const page = (instance: string, name: string) => (
+      <OptionsPage
+        instance={instance}
+        modpack={{ ...MODPACK, name }}
+        action={{ ...ACTION, remove } as unknown as MainAction}
+        form={{ ...NOTHING_READ, failed: true, error: new Error("x") }}
+        launcherMb={null}
+        share={SHARE}
+        gameElsewhere={false}
+      />
+    );
+    const { user, rerender } = renderWith(page("pack", "Createrington"));
+
+    await user.click(screen.getByRole("button", { name: "Remove instance" }));
+    expect(
+      within(screen.getByRole("alertdialog")).getByText(
+        "Remove Createrington?",
+      ),
+    ).toBeTruthy();
+
+    rerender(page("other", "Other pack"));
+
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(remove).not.toHaveBeenCalled();
+  });
+
   test("a log being shared keeps its button, busy", () => {
     renderPage({}, { ...SHARE, state: { status: "sharing", run: 1 } });
 

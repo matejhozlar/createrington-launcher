@@ -4,6 +4,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { Button, cn } from "@createrington/ui";
 import { FolderOpen, RefreshCw } from "lucide-react";
 import { useCopied } from "@/hooks/use-copied";
+import { useHeldFor } from "@/hooks/use-held-for";
 import type { MainAction } from "@/hooks/use-main-action";
 import { useToday } from "@/hooks/use-today";
 import type { Saves } from "@/pages/modpack/saves/hooks/use-saves";
@@ -63,9 +64,9 @@ export function SavesPage({
   const [tab, setTab] = useState<SavesTab>("worlds");
   const [search, setSearch] = useState("");
   const [backupsOf, setBackupsOf] = useState<WorldRow | null>(null);
-  const [renaming, setRenaming] = useState<WorldRow | null>(null);
-  const [deletion, setDeletion] = useState<SaveDeletion | null>(null);
-  const [restoring, setRestoring] = useState<Restoring | null>(null);
+  const [renaming, setRenaming] = useHeldFor<WorldRow>(instance);
+  const [deletion, setDeletion] = useHeldFor<SaveDeletion>(instance);
+  const [restoring, setRestoring] = useHeldFor<Restoring>(instance);
   const { copied, flash } = useCopied();
   const scroller = useRef<HTMLDivElement>(null);
 

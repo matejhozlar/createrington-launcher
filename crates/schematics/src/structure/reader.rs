@@ -3,8 +3,8 @@ use std::collections::BTreeMap;
 use launcher_nbt::{NbtError, BYTE, COMPOUND, DOUBLE, FLOAT, INT, INT_ARRAY, LIST, STRING};
 
 use super::{
-    Belt, Block, Bogey, Casing, Data, Frogport, Material, State, StructureError, Target, Template,
-    AIR, BRACKET_MATERIAL, MATERIAL, MAX_BEAMS,
+    Belt, Block, Bogey, Casing, Data, Frogport, Material, Room, State, StructureError, Target,
+    Template, AIR, BRACKET_MATERIAL, MATERIAL, MAX_BEAMS, MAX_ID,
 };
 use crate::{
     facing::Facing,
@@ -19,11 +19,11 @@ const GAUGE_SLOTS: [&str; 4] = ["top_left", "top_right", "bottom_left", "bottom_
 const NO_MATERIAL: &str = "create:copycat_base";
 const COPYCAT_BRACKET: &str = "createmoregirder:copycat_bracket";
 
-/// A cursor over a structure's tags that counts how many lists and compounds deep it stands, so a tag it passes over is held to the nesting limit wherever it lies. A compound is read through `entries` and a list through `items`: nothing else moves the count. It also counts what is built from the file: a record kept for a tag takes its room first, through `take_room`, and a list of them through `records`.
+/// A cursor over a structure's tags that counts how many lists and compounds deep it stands, so a tag it passes over is held to the nesting limit wherever it lies. A compound is read through `entries` and a list through `items`: nothing else moves the count. It also counts what is built from the file: a record kept for a tag takes its room first, through `take_room`, a list of them through `records`, and a string that is kept is read through `kept` or `id`, which take the room of its bytes.
 pub(super) struct Reader<'a> {
     nbt: launcher_nbt::Reader<'a>,
     depth: usize,
-    room: usize,
+    room: Room,
 }
 
 macro_rules! numbers {
@@ -35,8 +35,8 @@ macro_rules! numbers {
 }
 
 impl<'a> Reader<'a> {
-    /// A reader that stands in the root compound, before its first tag, with `room` bytes for what is built from the file.
-    pub(super) fn at_root(bytes: &'a [u8], room: usize) -> Result<Self, StructureError> {
+    /// A reader that stands in the root compound, before its first tag, with `room` for what is built from the file.
+    pub(super) fn at_root(bytes: &'a [u8], room: Room) -> Result<Self, StructureError> {
         let mut nbt = launcher_nbt::Reader::at_root(bytes)?;
         nbt.skip_string()?;
         Ok(Self {
@@ -59,11 +59,37 @@ impl<'a> Reader<'a> {
     }
 
     fn take_room_of<T>(&mut self, count: usize) -> Result<(), StructureError> {
-        self.room = count
+        let size = count
             .checked_mul(size_of::<T>())
-            .and_then(|size| self.room.checked_sub(size))
             .ok_or(StructureError::TooLarge)?;
-        Ok(())
+        self.room.take(size)
+    }
+
+    /// The room the file has left once it is read, for what is built from its records afterwards.
+    pub(super) fn room_left(&self) -> Room {
+        self.room
+    }
+
+    /// Takes the room of a name that is kept: the key of a property, the part of a copycat.
+    pub(super) fn take_room_for(&mut self, name: &str) -> Result<(), StructureError> {
+        self.room.take(name.len())
+    }
+
+    /// A string the reader keeps, with the room its bytes take. Without it a record of 48 bytes holds a string of 196 KB.
+    pub(super) fn kept(&mut self) -> Result<String, StructureError> {
+        let text = self.string()?;
+        self.take_room_for(&text)?;
+        Ok(text)
+    }
+
+    /// The ID of a block, an item, an entity or a bogey style, kept as `kept` keeps a string. One longer than `MAX_ID` bytes is refused.
+    pub(super) fn id(&mut self) -> Result<String, StructureError> {
+        let id = self.string()?;
+        if id.len() > MAX_ID {
+            return Err(StructureError::LongId);
+        }
+        self.take_room_for(&id)?;
+        Ok(id)
     }
 
     numbers!(u8: u8, i32: i32, i64: i64, f32: f32, f64: f64, string: String, length: usize);
@@ -216,12 +242,13 @@ impl<'a> Reader<'a> {
         let mut material = Material::default();
         self.entries(|reader, kind, name| {
             match (kind, name.as_str()) {
-                (STRING, "Name") => material.name = reader.string()?,
+                (STRING, "Name") => material.name = reader.id()?,
                 (COMPOUND, "Properties") => reader.entries(|reader, kind, key| {
                     match kind {
                         STRING => {
                             reader.take_room::<(String, String)>()?;
-                            let value = reader.string()?;
+                            reader.take_room_for(&key)?;
+                            let value = reader.kept()?;
                             material.properties.insert(key, value);
                         }
                         _ => reader.pass(kind)?,
@@ -241,7 +268,7 @@ impl<'a> Reader<'a> {
         let mut count = 1;
         self.entries(|reader, kind, name| {
             match (kind, name.as_str()) {
-                (STRING, "id") => id = Some(reader.string()?),
+                (STRING, "id") => id = Some(reader.id()?),
                 (INT, "count") => count = reader.i32()?,
                 (BYTE, "Count") => count = i32::from(reader.u8()? as i8),
                 _ => reader.pass(kind)?,
@@ -287,7 +314,7 @@ impl<'a> Reader<'a> {
             }
             (BYTE, "Covered") => tags.belt.covered = self.u8()? != 0,
             (STRING, "Dye") => {
-                let dye = self.string()?.to_ascii_lowercase();
+                let dye = self.kept()?.to_ascii_lowercase();
                 if !dye.is_empty() && dye.chars().all(|c| c.is_ascii_lowercase() || c == '_') {
                     tags.belt.dye = Some(dye);
                 }
@@ -332,12 +359,13 @@ impl<'a> Reader<'a> {
                 match (kind, key.as_str()) {
                     (COMPOUND, "material") => {
                         reader.take_room::<(String, Material)>()?;
+                        reader.take_room_for(&part)?;
                         let copied = reader.material()?;
                         tags.materials.insert(part.clone(), copied);
                     }
                     (COMPOUND, "consumedItem") => {
                         if let Some((item, count)) = reader.stack()? {
-                            *tags.held.entry(item).or_default() += count;
+                            hold(&mut tags.held, item, count);
                         }
                     }
                     _ => reader.pass(kind)?,
@@ -437,11 +465,11 @@ impl<'a> Reader<'a> {
         let mut bogey = Bogey::default();
         self.entries(|reader, kind, name| {
             match (kind, name.as_str()) {
-                (STRING, "BogeyStyle") => bogey.style = Some(reader.string()?),
+                (STRING, "BogeyStyle") => bogey.style = Some(reader.id()?),
                 (BYTE, "UpsideDown") => bogey.upside_down = reader.u8()? != 0,
                 (BYTE, "IsForwards") => bogey.is_forwards = reader.u8()? != 0,
                 (STRING, "AssemblyDirection") => {
-                    bogey.assembly_direction = Some(reader.string()?);
+                    bogey.assembly_direction = Some(reader.kept()?);
                 }
                 _ => reader.pass(kind)?,
             }
@@ -487,6 +515,11 @@ impl<'a> Reader<'a> {
 
 fn turn_numbered(number: i32) -> u8 {
     number.rem_euclid(6) as u8
+}
+
+fn hold(held: &mut BTreeMap<String, u32>, item: String, count: u32) {
+    let total = held.entry(item).or_default();
+    *total = total.saturating_add(count);
 }
 
 #[derive(Default)]
@@ -535,7 +568,7 @@ impl BlockTags {
             ..
         } = self;
         if let (true, Some((item, count))) = (materials.contains_key(MATERIAL), self.used_up) {
-            *held.entry(item).or_default() += count;
+            hold(&mut held, item, count);
         }
         if has_gauges {
             held.insert(FACTORY_GAUGE.to_owned(), self.gauges);
@@ -557,7 +590,7 @@ impl BlockTags {
             .chain(materials.get(BRACKET_MATERIAL))
             .map(|block| &block.name)
         {
-            *held.entry(item.clone()).or_default() += 1;
+            hold(&mut held, item.clone(), 1);
         }
         Data {
             materials,

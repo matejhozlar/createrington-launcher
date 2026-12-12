@@ -509,6 +509,167 @@ describe("useMainAction when another instance is opened", () => {
 
     expect(result.current.outcome).toBeNull();
     expect(result.current.label).toBe("Update");
+
+    open = "pack";
+    rerender();
+
+    expect(result.current.outcome).toEqual({
+      kind: "crashed",
+      code: 1,
+      cause: null,
+    });
+  });
+
+  test("shows the crash of a game on the instance the player came back to before it ended", async () => {
+    const game = deferred<GameExit>();
+    const states = { pack: UP_TO_DATE, other: OTHER_OUTDATED };
+    let open = "pack";
+    let running = false;
+    const { result, rerender } = start({
+      instance: () => open,
+      commands: {
+        pack_state: stateOf(states),
+        install_start: { replaced: [] },
+        game_status: () => running,
+        game_running: () => (running ? "pack" : null),
+        game_start: () => {
+          running = true;
+          return game.promise;
+        },
+      },
+    });
+    await waitFor(() => expect(result.current.checked).toBe(true));
+    act(() => result.current.run());
+    await waitFor(() => expect(result.current.label).toBe("Stop"));
+    open = "other";
+    rerender();
+    await waitFor(() => expect(result.current.label).toBe("Update"));
+    open = "pack";
+    rerender();
+    await waitFor(() => expect(result.current.label).toBe("Stop"));
+
+    running = false;
+    await act(async () => {
+      game.resolve({
+        ...CLEAN_EXIT,
+        end: { kind: "crashed", code: 1, cause: null },
+      });
+      await emit("game-running", null);
+    });
+
+    await waitFor(() => expect(result.current.playing).toBe(false));
+    expect(result.current.outcome).toMatchObject({ kind: "crashed", code: 1 });
+  });
+
+  test("keeps a failed install with its manual files for the instance, and tries the picked release again", async () => {
+    const refused = deferred<void>();
+    const manual = [{ name: "Blocked.jar", pageUrl: null, folder: "mods" }];
+    const byHand = {
+      kind: "manual-files",
+      message: "One file has to be downloaded by hand.",
+      manual,
+    };
+    const states = { pack: OUTDATED, other: OTHER_OUTDATED };
+    let open = "pack";
+    const { result, rerender, backend } = start({
+      instance: () => open,
+      commands: {
+        pack_state: stateOf(states),
+        install_release: () =>
+          refused.promise.then(() => Promise.reject(byHand)),
+      },
+    });
+    await waitFor(() => expect(result.current.checked).toBe(true));
+    act(() => result.current.install("1.3.3"));
+    await waitFor(() =>
+      expect(backend.argsOf("install_release")).toHaveLength(1),
+    );
+    open = "other";
+    rerender();
+    await waitFor(() => expect(result.current.checked).toBe(true));
+
+    await act(async () => refused.resolve());
+    await calm();
+
+    expect(result.current.outcome).toBeNull();
+    open = "pack";
+    rerender();
+    expect(result.current.outcome).toMatchObject({
+      kind: "failed",
+      message: "One file has to be downloaded by hand.",
+      retry: "release",
+      manual,
+    });
+
+    backend.answer("install_release", { replaced: [] });
+    act(() => result.current.retry());
+
+    expect(result.current.outcome).toBeNull();
+    await waitFor(() =>
+      expect(backend.argsOf("install_release")).toHaveLength(2),
+    );
+    expect(backend.argsOf("install_release")[1]).toMatchObject({
+      instance: "pack",
+      version: "1.3.3",
+    });
+    await calm();
+  });
+
+  test("forgets a failed check when the player leaves and comes back", async () => {
+    let offline = true;
+    let open = "pack";
+    const { result, rerender } = start({
+      instance: () => open,
+      commands: {
+        pack_state: ({ instance }: Args) => {
+          if (instance !== "pack") return OTHER_OUTDATED;
+          return offline ? Promise.reject(OFFLINE) : UP_TO_DATE;
+        },
+      },
+    });
+    await waitFor(() =>
+      expect(result.current.outcome).toMatchObject({ retry: "check" }),
+    );
+    open = "other";
+    rerender();
+    await waitFor(() => expect(result.current.label).toBe("Update"));
+
+    offline = false;
+    open = "pack";
+    rerender();
+
+    expect(result.current.outcome).toBeNull();
+    await waitFor(() => expect(result.current.label).toBe("Play"));
+    expect(result.current.outcome).toBeNull();
+  });
+
+  test("forgets a failed check of an instance the player has left", async () => {
+    const offline = deferred<void>();
+    let asked = 0;
+    let open = "pack";
+    const { result, rerender } = start({
+      instance: () => open,
+      commands: {
+        pack_state: ({ instance }: Args) => {
+          if (instance !== "pack") return OTHER_OUTDATED;
+          asked += 1;
+          return asked === 1
+            ? offline.promise.then(() => Promise.reject(OFFLINE))
+            : UP_TO_DATE;
+        },
+      },
+    });
+    open = "other";
+    rerender();
+    await waitFor(() => expect(result.current.label).toBe("Update"));
+
+    await act(async () => offline.resolve());
+    await calm();
+    open = "pack";
+    rerender();
+
+    await waitFor(() => expect(result.current.label).toBe("Play"));
+    expect(result.current.outcome).toBeNull();
   });
 
   test("starts the game it was asked for after the check, without showing it on the instance opened since", async () => {

@@ -25,8 +25,10 @@ import {
   shownStatusOf,
   statusProgress,
   summary,
+  withOutcome,
   type Activity,
   type Outcome,
+  type Outcomes,
   type Purpose,
 } from "./main-action";
 
@@ -538,6 +540,28 @@ describe("retryOf", () => {
   test("a crash and no outcome leave nothing to try again", () => {
     expect(retryOf({ kind: "crashed", code: 1, cause: null })).toBeNull();
     expect(retryOf(null)).toBeNull();
+  });
+});
+
+describe("withOutcome", () => {
+  const crash: Outcome = { kind: "crashed", code: 1, cause: null };
+  const none: Outcomes = new Map();
+
+  test("keeps an outcome with its instance and leaves the others", () => {
+    const one = withOutcome(none, "pack", crash);
+    const two = withOutcome(one, "__proto__", crash);
+
+    expect(none.size).toBe(0);
+    expect(one.get("pack")).toBe(crash);
+    expect(one.get("other")).toBeUndefined();
+    expect([...two.keys()]).toEqual(["pack", "__proto__"]);
+  });
+
+  test("forgets the outcome of an instance, and changes nothing when it has none", () => {
+    const one = withOutcome(none, "pack", crash);
+
+    expect(withOutcome(one, "pack", null).has("pack")).toBe(false);
+    expect(withOutcome(one, "other", null)).toBe(one);
   });
 });
 

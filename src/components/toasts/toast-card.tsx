@@ -26,7 +26,10 @@ interface ToastCardProps {
 export function ToastCard({ tone, children, onClose }: ToastCardProps) {
   const { icon: Icon, className } = TONES[tone];
   return (
-    <div className="bg-card border-border flex w-89 items-center gap-3 rounded-lg border py-2.5 pr-2 pl-3.5 text-sm shadow-lg">
+    <div
+      data-toast
+      className="bg-card border-border pointer-events-auto flex w-89 items-center gap-3 rounded-lg border py-2.5 pr-2 pl-3.5 text-sm shadow-lg"
+    >
       <Icon className={cn("size-[18px] shrink-0", className)} />
       {children}
       <CloseButton label={t`Close`} className="mr-1.5" onClick={onClose} />

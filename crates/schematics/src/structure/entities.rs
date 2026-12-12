@@ -240,13 +240,13 @@ impl Reader<'_> {
     fn entity_data(&mut self, found: &mut Found, with_data: bool) -> Result<(), StructureError> {
         self.entries(|reader, kind, name| {
             match (kind, name.as_str()) {
-                (STRING, "id") => found.entity.id = crate::assets::full_id(&reader.string()?),
+                (STRING, "id") => found.entity.id = crate::assets::full_id(&reader.id()?),
                 (INT_ARRAY, "UUID") => found.uuid = reader.uuid()?,
                 (FLOAT, "Angle") => found.angle = reader.f32()?,
                 (FLOAT, "Yaw") => found.yaw = reader.f32()?,
                 (FLOAT, "Pitch") => found.pitch = reader.f32()?,
-                (STRING, "Axis") => found.axis = Some(reader.string()?),
-                (STRING, "InitialOrientation") => found.initial = Some(reader.string()?),
+                (STRING, "Axis") => found.axis = Some(reader.kept()?),
+                (STRING, "InitialOrientation") => found.initial = Some(reader.kept()?),
                 (COMPOUND, "Item") => found.entity.stacks.extend(reader.stack()?),
                 (LIST, "ArmorItems" | "HandItems") => {
                     let (item, count) = reader.list_header()?;

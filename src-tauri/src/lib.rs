@@ -12,7 +12,13 @@ use std::{convert::Infallible, path::PathBuf, sync::Arc};
 
 use launcher_auth::{system_vault, AccountsFile, Auth, Build, KeyringStore, MembershipFile};
 use launcher_content::{Categories, Changelogs, CurseforgeKey, Modrinth, Searches};
-use launcher_core::{config, crash::CrashNote, launch::LaunchRequest, startup::Startup};
+use launcher_core::{
+    config,
+    crash::CrashNote,
+    launch::{LaunchRequest, RestartNote},
+    startup::Startup,
+    time::seconds_now,
+};
 use launcher_game::{Game, Language, LogShare, Mask, Settings, StartSettings, WindowSettings};
 use launcher_install::{AppHost, Installers, Instances, Layout, PackSites, ParallelDownloads};
 use launcher_presence::Presence;
@@ -91,6 +97,35 @@ fn manage_accounts_and_settings(
     app.manage(PendingCrash::new(crashed));
     plugins::note_crashes(note);
     Ok(start)
+}
+
+/// The request this start came with, unless it is the start after an update: that one comes with the command line of the launcher it replaced, which served the request already.
+fn request_of_this_start(
+    app: &App,
+    layout: &Layout,
+    launch: Option<LaunchRequest>,
+) -> Option<LaunchRequest> {
+    let note = RestartNote::in_folder(&layout.data());
+    let restarted = match &launch {
+        Some(request) => note.take_for(request, seconds_now()),
+        None => {
+            if let Err(error) = note.clear() {
+                log::warn!("could not remove the note of a restart: {error}");
+            }
+            false
+        }
+    };
+    app.manage(note);
+    let request = launch?;
+    if !restarted {
+        return Some(request);
+    }
+    app.state::<PendingLaunch>().forget(&request);
+    log::info!(
+        "launcher started again after an update, the shortcut to {} is not served again",
+        request.instance
+    );
+    None
 }
 
 fn manage_instances_and_pages(
@@ -251,20 +286,21 @@ pub fn run() {
     }
 
     let launch = LaunchRequest::from_args(plugins::launch_args());
-    let launched = launch.as_ref().map(|request| request.instance.clone());
 
     builder
         .manage(startup)
         .manage(PendingUpdate::default())
         .manage(window::ClosedWhilePlaying::default())
+        .manage(window::ClosedWhileWorking::default())
         .manage(UpdateProgress::default())
         .manage(RunningUpdate::default())
         .manage(Replacing::default())
-        .manage(ShortcutStart(launch.is_some()))
-        .manage(PendingLaunch::new(launch))
+        .manage(PendingLaunch::new(launch.clone()))
         .setup(move |app| {
             let root = app.path().app_local_data_dir()?;
             let layout = Layout::new(&root);
+            let launched = request_of_this_start(app, &layout, launch);
+            app.manage(ShortcutStart(launched.is_some()));
             let start = manage_accounts_and_settings(app, &build, &layout)?;
             let verbose = start.verbose_logging;
             // Before the instances and the window: until it counts, a second game or a change of the
@@ -292,8 +328,8 @@ pub fn run() {
                 info.channel,
                 if verbose { "on" } else { "off" }
             );
-            if let Some(instance) = &launched {
-                log::info!("launcher started by a shortcut to {instance}");
+            if let Some(request) = &launched {
+                log::info!("launcher started by a shortcut to {}", request.instance);
             }
             Ok(())
         })
@@ -319,7 +355,7 @@ pub fn run() {
             commands::launcher::log_frontend,
             commands::launcher::logs_open,
             commands::launcher::window_show,
-            commands::launcher::window_hide_for_game,
+            commands::launcher::window_hide_on_close,
             commands::troubleshooting::data_open,
             commands::troubleshooting::cache_usage,
             commands::troubleshooting::cache_clear,

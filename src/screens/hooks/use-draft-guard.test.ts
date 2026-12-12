@@ -4,6 +4,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import type { InstanceState } from "@/hooks/use-instance";
 import type { Navigation, Page } from "@/hooks/use-navigation";
 import type { Account } from "@/lib/auth";
+import { holdUnsavedWork } from "@/lib/unsaved-work";
 import { followCloseRequests } from "@/lib/window";
 import { renderHookWith } from "@/test/render";
 import { useDraftGuard } from "./use-draft-guard";
@@ -22,8 +23,12 @@ const ALEX: Account = {
 };
 
 let stopFollowing: () => void = () => undefined;
+let letGoOfWork: () => void = () => undefined;
 
-afterEach(() => stopFollowing());
+afterEach(() => {
+  stopFollowing();
+  letGoOfWork();
+});
 
 interface Setup {
   page?: Page;
@@ -62,7 +67,7 @@ function start(setup: Setup = {}) {
         state,
         settingsOpen: setup.settingsOpen ?? false,
       }),
-    { "plugin:window|destroy": null, window_hide_for_game: false },
+    { "plugin:window|destroy": null, window_hide_on_close: false },
   );
   stopFollowing = followCloseRequests();
   return {
@@ -106,6 +111,24 @@ describe("useDraftGuard, what holds the player", () => {
     guard.navigation.forward();
     guard.run();
 
+    expect(go).not.toHaveBeenCalled();
+    expect(back).not.toHaveBeenCalled();
+    expect(forward).not.toHaveBeenCalled();
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  test("unsaved work in a viewer holds every way out of it, on any page", () => {
+    const viewerHolds = vi.fn(() => true);
+    letGoOfWork = holdUnsavedWork(viewerHolds);
+    const { guard, go, back, forward, run } = start({ page: "skins" });
+
+    expect(guard.stays()).toBe(true);
+    guard.navigation.go("downloads");
+    guard.navigation.back();
+    guard.navigation.forward();
+    guard.run();
+
+    expect(viewerHolds).toHaveBeenCalledTimes(5);
     expect(go).not.toHaveBeenCalled();
     expect(back).not.toHaveBeenCalled();
     expect(forward).not.toHaveBeenCalled();
@@ -209,6 +232,19 @@ describe("useDraftGuard, closing the window", () => {
     await act(() => emit("tauri://close-requested", null));
 
     await waitFor(() => expect(optionsHolds).toHaveBeenCalledTimes(1));
+    await act(async () => undefined);
+    expect(backend.argsOf("plugin:window|destroy")).toHaveLength(0);
+  });
+
+  test("keeps the window open while a viewer has unsaved work", async () => {
+    const viewerHolds = vi.fn(() => true);
+    letGoOfWork = holdUnsavedWork(viewerHolds);
+    const { backend } = start({ page: "skins" });
+    await act(async () => undefined);
+
+    await act(() => emit("tauri://close-requested", null));
+
+    await waitFor(() => expect(viewerHolds).toHaveBeenCalledTimes(1));
     await act(async () => undefined);
     expect(backend.argsOf("plugin:window|destroy")).toHaveLength(0);
   });

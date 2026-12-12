@@ -1,10 +1,13 @@
 import {
+  useEffect,
   useRef,
   type KeyboardEventHandler,
   type ReactNode,
   type RefObject,
 } from "react";
+import { holdUnsavedWork } from "@/lib/unsaved-work";
 import type { CanvasKeys } from "@/lib/viewer-keys";
+import { useLatest } from "@/hooks/use-latest";
 import { useViewerKeys } from "@/components/viewer-shell/use-viewer-keys";
 
 interface ViewerShellProps {
@@ -12,6 +15,7 @@ interface ViewerShellProps {
   previous: (() => void) | null;
   next: (() => void) | null;
   onClose: () => void;
+  holds?: () => boolean;
   layered?: boolean;
   canvas?: RefObject<CanvasKeys | null>;
   onKeyDown?: KeyboardEventHandler<HTMLDivElement>;
@@ -24,6 +28,7 @@ export function ViewerShell({
   previous,
   next,
   onClose,
+  holds,
   layered = false,
   canvas,
   onKeyDown,
@@ -31,6 +36,12 @@ export function ViewerShell({
   children,
 }: ViewerShellProps) {
   const dialog = useRef<HTMLDivElement>(null);
+  const holding = useLatest(holds);
+
+  useEffect(
+    () => holdUnsavedWork(() => holding.current?.() ?? false),
+    [holding],
+  );
 
   useViewerKeys(dialog, { previous, next, close: onClose, layered, canvas });
 

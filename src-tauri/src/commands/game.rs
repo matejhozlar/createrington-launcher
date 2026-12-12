@@ -17,7 +17,7 @@ use launcher_saves::{Saves, WorldsBefore};
 use serde::Serialize;
 use tauri::{AppHandle, Manager, State};
 
-use super::{presence::shown_modpack, update, usable_instance};
+use super::{is_work_on, presence::shown_modpack, update, usable_instance};
 use crate::{
     events::{self, EventName},
     notify, window,
@@ -69,9 +69,7 @@ async fn settle_window(app: &AppHandle, over: Over) {
     let settings = app.state::<Arc<Settings>>();
     let back_after_game = settings.during_game().await.back_after_game;
     window::settle_after_game(app, |window| {
-        let still_busy = app.state::<Installers>().is_any_run_on()
-            || app.state::<Saves>().is_any_changing()
-            || update::is_downloading(app);
+        let still_busy = is_work_on(app) || update::is_downloading(app);
         if still_busy && over.ended_well && window.still_hidden {
             log::info!(
                 "the launcher stays after the game: a run of an instance, a change of a world or the download of an update is still on"

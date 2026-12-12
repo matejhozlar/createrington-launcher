@@ -180,6 +180,34 @@ test("keeps an apostrophe that stands right before a value or the number", () =>
   expect(writtenOf(shaped(joined), countedOf(joined) as Counted)).toBe(joined);
 });
 
+test("writes a box that ends in an apostrophe so that every form stays", () => {
+  const shape = shaped(HOURS);
+  const one = withBox(blankOf(shape), null, "one", "# heure d'");
+  const typed = withBox(one, null, "other", "# heures d'ici");
+  const written = writtenOf(shape, typed);
+
+  expect(written).toBe(
+    "{amount, plural, one {# heure d''} other {# heures d'ici}}",
+  );
+  expect(faultsOfCounted(HOURS, shape, typed)).toEqual([]);
+  expect(countedOf(written)).toEqual(typed);
+});
+
+test("reads a form that ends in an apostrophe, and apostrophes in a row, as they are written", () => {
+  const ending = "{amount, plural, one {# l''} other {# d''autres}}";
+  const doubled = "{amount, plural, one {it''''s # hour} other {# hours}}";
+
+  expect(countedOf(ending)?.sentence.amount).toEqual({
+    one: "# l'",
+    other: "# d'autres",
+  });
+  expect(
+    countedOf(writtenOf(shaped(HOURS), countedOf(ending) as Counted)),
+  ).toEqual(countedOf(ending));
+  expect(countedOf(doubled)?.sentence.amount.one).toBe("it''''s # hour");
+  expect(writtenOf(shaped(HOURS), countedOf(doubled) as Counted)).toBe(doubled);
+});
+
 test("a text is whole when the last box of every group is filled, and an empty box is left out", () => {
   const shape = shaped(HOURS);
   const one = withBox(blankOf(shape), null, "one", "# hodina");

@@ -1,7 +1,7 @@
 import { t } from "@lingui/core/macro";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import type { Page } from "@/hooks/use-navigation";
-import { runsAtOnce, type OpenIntent } from "@/lib/main-action";
+import { retryOf, runsAtOnce, type OpenIntent } from "@/lib/main-action";
 import type { LaunchRequest } from "@/lib/shortcuts";
 import { showFailure } from "@/components/toasts/show";
 import { showWindow } from "@/lib/window";
@@ -76,7 +76,7 @@ export function usePendingRequests({
     action.settled &&
     !action.checked &&
     !action.busy &&
-    action.outcome?.kind === "failed";
+    retryOf(action.outcome) === "check";
 
   useEffect(() => {
     if (!launchCheckFailed) return;

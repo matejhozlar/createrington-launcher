@@ -4,6 +4,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use launcher_core::files::write_whole_to_disk;
 use zip::{write::SimpleFileOptions, CompressionMethod, ZipArchive, ZipWriter};
 
 pub(crate) use launcher_install::SESSION_LOCK;
@@ -222,10 +223,9 @@ pub(crate) fn rename_level(world: &Path, name: &str) -> io::Result<()> {
     let packed = read_level(world)?;
     let bytes = level::unpack(&packed)?;
     let renamed = level::renamed(&bytes, name).map_err(io::Error::other)?;
-    let next = world.join("level.dat.launcher");
-    fs::write(&next, level::pack(&renamed)?)?;
+    let packed = level::pack(&renamed)?;
     fs::copy(&path, world.join(LEVEL_DAT_OLD))?;
-    fs::rename(&next, &path)
+    write_whole_to_disk(&path, &packed)
 }
 
 /// A temporary folder next to `target` for a world that is not whole yet.

@@ -1,5 +1,5 @@
 import { i18n } from "@lingui/core";
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, test, vi } from "vitest";
 import type { MainAction } from "@/hooks/use-main-action";
 import { PLAYING_HINT } from "@/lib/main-action";
@@ -68,9 +68,9 @@ function renderPage(saves: Partial<Saves> = {}, action: object = {}) {
     ...handlers,
     ...saves,
   };
-  const rendered = renderWith(
+  const page = (instance: string) => (
     <SavesPage
-      instance="pack"
+      instance={instance}
       saves={shown}
       action={
         {
@@ -85,9 +85,11 @@ function renderPage(saves: Partial<Saves> = {}, action: object = {}) {
       }
       gameElsewhere={false}
       notice={null}
-    />,
+    />
   );
-  return { ...rendered, ...handlers, playWorld };
+  const rendered = renderWith(page("pack"));
+  const showInstance = (instance: string) => rendered.rerender(page(instance));
+  return { ...rendered, ...handlers, playWorld, showInstance };
 }
 
 function rowOf(name: string): HTMLElement {
@@ -254,6 +256,23 @@ describe("SavesPage, a world", () => {
     await user.click(within(alert).getByRole("button", { name: "Delete" }));
 
     expect(remove).toHaveBeenCalledWith("New World");
+  });
+});
+
+describe("SavesPage, another instance", () => {
+  test("closes the rename of a world when another instance is shown under it", async () => {
+    const { user, rename, showInstance } = renderPage();
+
+    await user.click(
+      screen.getByRole("button", { name: "Actions for New World" }),
+    );
+    await user.click(screen.getByRole("menuitem", { name: "Rename" }));
+    expect(screen.getByRole("alertdialog")).toBeTruthy();
+
+    showInstance("other");
+
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(rename).not.toHaveBeenCalled();
   });
 });
 

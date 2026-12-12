@@ -10,6 +10,8 @@ use std::{
 use launcher_core::{
     causes::with_causes,
     config, files,
+    launch::{LaunchRequest, RestartNote},
+    time::seconds_now,
     update::{self, Downloading, Pace, Package},
 };
 use launcher_game::{Game, LauncherUpdates, Settings};
@@ -20,7 +22,7 @@ use tauri_plugin_updater::{Update, UpdaterExt};
 use crate::{
     error::{ShellError, ShellFailure},
     events::{self, EventName},
-    open,
+    open, plugins,
 };
 
 const CHECK_TIMEOUT: Duration = Duration::from_secs(5);
@@ -36,8 +38,24 @@ pub(crate) struct ShortcutStart(pub bool);
 #[derive(Default)]
 pub(crate) struct UpdateProgress(Mutex<Option<UpdateDownload>>);
 
+/// What a download of an update is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Purpose {
+    /// The launcher installs it and starts again.
+    Replace,
+    /// The package is saved for the player to install.
+    Save,
+}
+
+impl Purpose {
+    /// Whether a close of the window waits for the download. One that ends in a restart does not: the launcher would come back right after the player closed it, and the update is offered again at the next start.
+    fn holds_a_close(self) -> bool {
+        self == Self::Save
+    }
+}
+
 #[derive(Default)]
-pub(crate) struct RunningUpdate(Mutex<Option<Arc<Downloading>>>);
+pub(crate) struct RunningUpdate(Mutex<Option<(Arc<Downloading>, Purpose)>>);
 
 /// Whether an update is replacing the launcher right now. Asked for a game after it counts as running, and set before `update_install` asks whether a game runs, so of the two that start in the same moment one always loses.
 #[derive(Default)]
@@ -46,12 +64,15 @@ pub(crate) struct Replacing(AtomicBool);
 struct ReplacingNow<'a>(&'a Replacing);
 
 impl Replacing {
-    fn begin(&self, is_any_running: impl FnOnce() -> bool) -> Result<ReplacingNow<'_>, ShellError> {
+    fn begin(
+        &self,
+        refusal: impl FnOnce() -> Option<ShellError>,
+    ) -> Result<ReplacingNow<'_>, ShellError> {
         self.0.store(true, Ordering::SeqCst);
         let now = ReplacingNow(self);
-        match is_any_running() {
-            true => Err(ShellError::UpdateGameRunning),
-            false => Ok(now),
+        match refusal() {
+            Some(refused) => Err(refused),
+            None => Ok(now),
         }
     }
 }
@@ -159,12 +180,18 @@ fn installs_itself(installs_at_start: bool, required: bool, manual: bool, playin
     installs_at_start && !required && !manual && !playing
 }
 
-fn refusal_of(manual: bool, playing: bool) -> Option<ShellError> {
-    match (manual, playing) {
-        (true, _) => Some(ShellError::ManualUpdate),
-        (false, true) => Some(ShellError::UpdateGameRunning),
-        (false, false) => None,
+fn refusal_of(manual: bool, playing: bool, working: bool) -> Option<ShellError> {
+    match (manual, playing, working) {
+        (true, _, _) => Some(ShellError::ManualUpdate),
+        (false, true, _) => Some(ShellError::UpdateGameRunning),
+        (false, false, true) => Some(ShellError::UpdateWorkRunning),
+        (false, false, false) => None,
     }
+}
+
+fn refusal_now(app: &AppHandle) -> Option<ShellError> {
+    let playing = app.state::<Game>().is_any_running();
+    refusal_of(is_manual(), playing, super::is_work_on(app))
 }
 
 fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -191,7 +218,14 @@ pub(crate) fn is_downloading(app: &AppHandle) -> bool {
     locked(&app.state::<UpdateProgress>().0).is_some()
 }
 
-fn set_running(app: &AppHandle, running: Option<Arc<Downloading>>) {
+/// Whether a download of an update is on that a close of the window waits for.
+pub(crate) fn holds_a_close(app: &AppHandle) -> bool {
+    locked(&app.state::<RunningUpdate>().0)
+        .as_ref()
+        .is_some_and(|(_, purpose)| purpose.holds_a_close())
+}
+
+fn set_running(app: &AppHandle, running: Option<(Arc<Downloading>, Purpose)>) {
     *locked(&app.state::<RunningUpdate>().0) = running;
 }
 
@@ -201,9 +235,9 @@ struct Claimed<'a> {
 }
 
 impl<'a> Claimed<'a> {
-    fn new(app: &'a AppHandle, limit: u64) -> Self {
+    fn new(app: &'a AppHandle, limit: u64, purpose: Purpose) -> Self {
         let running = Arc::new(Downloading::new(limit));
-        set_running(app, Some(running.clone()));
+        set_running(app, Some((running.clone(), purpose)));
         Self { app, running }
     }
 }
@@ -304,17 +338,38 @@ pub(crate) async fn update_install(app: AppHandle) -> Result<(), ShellFailure> {
         let pending = app.state::<PendingUpdate>();
         let mut progress = locked(&progress.0);
         let pending = locked(&pending.0);
-        let playing = app.state::<Game>().is_any_running();
-        let refusal = refusal_of(is_manual(), playing);
-        claim(&mut progress, pending.as_ref(), refusal)?
+        claim(&mut progress, pending.as_ref(), refusal_now(&app))?
     };
     let package = package();
-    let claimed = Claimed::new(&app, size_limit(&update, package));
+    let claimed = Claimed::new(&app, size_limit(&update, package), Purpose::Replace);
     let bytes = downloaded(&claimed, &update, package).await?;
     let replacing = app.state::<Replacing>();
-    let _now = replacing.begin(|| app.state::<Game>().is_any_running())?;
-    update.install(bytes).map_err(ShellError::from)?;
+    let _now = replacing.begin(|| refusal_now(&app))?;
+    note_restart(&app).await;
+    if let Err(error) = update.install(bytes) {
+        forget_restart(&app).await;
+        return Err(ShellError::from(error).into());
+    }
     app.restart()
+}
+
+/// Leaves the note that keeps the start after the update from serving this start's shortcut again: the installer and `restart` both hand the new launcher this one's command line.
+async fn note_restart(app: &AppHandle) {
+    let Some(request) = LaunchRequest::from_args(plugins::launch_args()) else {
+        return;
+    };
+    let note = app.state::<RestartNote>().inner().clone();
+    let noted = files::blocking(|lost| lost, move || note.record(&request, seconds_now())).await;
+    if let Err(error) = noted {
+        log::warn!("could not note the restart for the update: {error}");
+    }
+}
+
+async fn forget_restart(app: &AppHandle) {
+    let note = app.state::<RestartNote>().inner().clone();
+    if let Err(error) = files::blocking(|lost| lost, move || note.clear()).await {
+        log::warn!("could not remove the note of the restart: {error}");
+    }
 }
 
 #[tauri::command]
@@ -327,7 +382,7 @@ pub(crate) async fn update_download(app: AppHandle) -> Result<String, ShellFailu
         claim(&mut progress, pending.as_ref(), None)?
     };
     let package = package();
-    let claimed = Claimed::new(&app, size_limit(&update, package));
+    let claimed = Claimed::new(&app, size_limit(&update, package), Purpose::Save);
     let folder = downloads(&app)?;
     let update = as_published(update, package).await?;
     let bytes = downloaded(&claimed, &update, package).await?;
@@ -345,7 +400,7 @@ pub(crate) async fn update_download(app: AppHandle) -> Result<String, ShellFailu
 
 #[tauri::command]
 pub(crate) fn update_stop(running: State<'_, RunningUpdate>) {
-    if let Some(running) = locked(&running.0).as_ref() {
+    if let Some((running, _)) = locked(&running.0).as_ref() {
         running.stop();
     }
 }
@@ -372,35 +427,57 @@ mod tests {
     }
 
     #[test]
-    fn an_update_is_refused_while_a_game_runs_and_a_manual_one_whatever_runs() {
-        let refused = |manual, playing| refusal_of(manual, playing).map(|error| error.kind());
+    fn an_update_is_refused_while_a_game_or_work_runs_and_a_manual_one_whatever_runs() {
+        let refused = |manual, playing, working| {
+            refusal_of(manual, playing, working).map(|error| error.kind())
+        };
 
-        assert_eq!(refused(false, false), None);
+        assert_eq!(refused(false, false, false), None);
         assert_eq!(
-            refused(false, true),
+            refused(false, true, false),
             Some(ShellFailureKind::UpdateGameRunning)
         );
-        assert_eq!(refused(true, true), Some(ShellFailureKind::ManualUpdate));
-        assert_eq!(refused(true, false), Some(ShellFailureKind::ManualUpdate));
+        assert_eq!(
+            refused(false, true, true),
+            Some(ShellFailureKind::UpdateGameRunning)
+        );
+        assert_eq!(
+            refused(false, false, true),
+            Some(ShellFailureKind::UpdateWorkRunning)
+        );
+        assert_eq!(
+            refused(true, true, true),
+            Some(ShellFailureKind::ManualUpdate)
+        );
+        assert_eq!(
+            refused(true, false, false),
+            Some(ShellFailureKind::ManualUpdate)
+        );
     }
 
     #[test]
-    fn the_launcher_is_replaced_only_without_a_game_and_counts_as_being_so_before_it_asks() {
+    fn the_launcher_is_replaced_only_when_nothing_refuses_and_counts_as_being_so_before_it_asks() {
         let replacing = Replacing::default();
         let is_on = || replacing.0.load(Ordering::SeqCst);
 
         let refused = replacing.begin(|| {
             assert!(is_on());
-            true
+            Some(ShellError::UpdateWorkRunning)
         });
-        assert!(matches!(refused, Err(ShellError::UpdateGameRunning)));
+        assert!(matches!(refused, Err(ShellError::UpdateWorkRunning)));
         drop(refused);
         assert!(!is_on());
 
-        let now = replacing.begin(|| false);
+        let now = replacing.begin(|| None);
         assert!(now.is_ok() && is_on());
         drop(now);
         assert!(!is_on());
+    }
+
+    #[test]
+    fn a_close_waits_for_a_package_being_saved_and_not_for_one_that_ends_in_a_restart() {
+        assert!(Purpose::Save.holds_a_close());
+        assert!(!Purpose::Replace.holds_a_close());
     }
 
     #[test]

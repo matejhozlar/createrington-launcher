@@ -28,6 +28,14 @@ impl PendingLaunch {
     fn take(&self) -> Option<LaunchRequest> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner).take()
     }
+
+    /// Drops `request` when it is the one that waits, and leaves another one.
+    pub(crate) fn forget(&self, request: &LaunchRequest) {
+        let mut pending = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if pending.as_ref() == Some(request) {
+            *pending = None;
+        }
+    }
 }
 
 #[tauri::command]
@@ -81,4 +89,29 @@ pub(crate) async fn shortcut_create(
     let icon = app.state::<Icons>().icon_for(&found, BUNDLED_ICON).await;
     let shortcut = Shortcut::to(&found, target.as_ref(), &name, program, icon);
     Ok(Some(launcher_shortcuts::write(shortcut, path).await?))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn to(instance: &str) -> LaunchRequest {
+        LaunchRequest {
+            instance: instance.into(),
+            server: None,
+            world: None,
+        }
+    }
+
+    #[test]
+    fn forgets_the_request_that_waits_and_leaves_another_one() {
+        let pending = PendingLaunch::new(Some(to("abc")));
+
+        pending.forget(&to("other"));
+        assert_eq!(pending.take(), Some(to("abc")));
+
+        pending.put(to("abc"));
+        pending.forget(&to("abc"));
+        assert_eq!(pending.take(), None);
+    }
 }

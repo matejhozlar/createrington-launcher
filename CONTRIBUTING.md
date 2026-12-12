@@ -14,7 +14,8 @@ msgstr ""
 ```
 
 - Keep every value in braces (`{name}`) and every element (`<0>`, `</0>`) as the English has it. You may move them to where your language wants them.
-- A text that counts (`{count, plural, one {# world} other {# worlds}}`) takes the forms your language has, each with the whole text.
+- A text that counts (`{count, plural, one {# world} other {# worlds}}`) takes the forms your language has, each with the whole text. The form `other` is always one of them.
+- Write a value plain, as `{name}`, unless the English does otherwise: no number, date or time format (`{count, number}`) and no `select` of your own.
 - Add no web address the English does not have.
 - Leave `en.po` and `progress.json` alone: both are written from the source.
 

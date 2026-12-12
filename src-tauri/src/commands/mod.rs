@@ -30,8 +30,14 @@ use launcher_auth::Auth;
 use launcher_content::{Curseforge, CurseforgeKey, Modrinth, Remembering, Searches, Site};
 use launcher_game::{Game, GameError, Settings};
 use launcher_install::{InstallError, Installers, Instance, InstanceId, Instances};
+use launcher_saves::Saves;
 use launcher_shortcuts::Icons;
 use tauri::{AppHandle, Manager};
+
+/// Whether the launcher is at something of an instance or a world that its end would cut off: a run of an instance, or a change of a world.
+pub(crate) fn is_work_on(app: &AppHandle) -> bool {
+    app.state::<Installers>().is_any_run_on() || app.state::<Saves>().is_any_changing()
+}
 
 async fn instance_if_not_running(
     id: &InstanceId,

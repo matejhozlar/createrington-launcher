@@ -76,9 +76,14 @@ export function SkinEditor({
     />
   );
 
+  function holds(): boolean {
+    if (!editor.dirty && name === savedName) return false;
+    setLeaving(true);
+    return true;
+  }
+
   function close() {
-    if (editor.dirty || name !== savedName) setLeaving(true);
-    else onClose();
+    if (!holds()) onClose();
   }
 
   function saved(keptAs: string | null) {
@@ -133,6 +138,7 @@ export function SkinEditor({
       previous={null}
       next={null}
       onClose={close}
+      holds={holds}
       layered={leaving || taking}
       onKeyDown={keyDown}
       onKeyUp={keyUp}

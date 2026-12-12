@@ -5,6 +5,9 @@ use launcher_nbt::{
     LONG_ARRAY, MAX_DEPTH, SHORT, STRING,
 };
 
+/// The most tags one file is read into: a hundred times what a list of a hundred servers holds. A tag takes a byte of the file or more and 32 bytes once read, so without it a file of 8 MiB becomes a tree of 256 MiB.
+const MAX_TAGS: usize = 100_000;
+
 /// One value of the game's named binary tag format, enough to read the files the game writes about itself.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Tag {
@@ -59,6 +62,8 @@ pub enum FormatError {
     Nbt(#[from] NbtError),
     #[error("the file is compressed")]
     Compressed,
+    #[error("the file holds more than {MAX_TAGS} tags")]
+    TooManyTags,
 }
 
 /// Reads an uncompressed file: its root compound with the name it carries.
@@ -68,14 +73,21 @@ pub(crate) fn read(bytes: &[u8]) -> Result<(String, Tag), FormatError> {
     }
     let mut reader = Reader::at_root(bytes)?;
     let name = reader.string()?;
-    let root = payload(&mut reader, COMPOUND, 0)?;
+    let mut left = MAX_TAGS;
+    let root = payload(&mut reader, COMPOUND, 0, &mut left)?;
     Ok((name, root))
 }
 
-fn payload(reader: &mut Reader, kind: u8, depth: usize) -> Result<Tag, NbtError> {
+fn payload(
+    reader: &mut Reader,
+    kind: u8,
+    depth: usize,
+    left: &mut usize,
+) -> Result<Tag, FormatError> {
     if depth >= MAX_DEPTH && (kind == LIST || kind == COMPOUND) {
-        return Err(NbtError::TooDeep);
+        return Err(NbtError::TooDeep.into());
     }
+    *left = left.checked_sub(1).ok_or(FormatError::TooManyTags)?;
     Ok(match kind {
         BYTE => Tag::Byte(reader.u8()? as i8),
         SHORT => Tag::Short(reader.i16()?),
@@ -92,14 +104,14 @@ fn payload(reader: &mut Reader, kind: u8, depth: usize) -> Result<Tag, NbtError>
             let (item_kind, length) = reader.list_header()?;
             let mut items = Vec::new();
             for _ in 0..length {
-                items.push(payload(reader, item_kind, depth + 1)?);
+                items.push(payload(reader, item_kind, depth + 1, left)?);
             }
             Tag::List(items)
         }
         COMPOUND => {
             let mut entries = BTreeMap::new();
             while let Some((item_kind, name)) = reader.entry()? {
-                entries.insert(name, payload(reader, item_kind, depth + 1)?);
+                entries.insert(name, payload(reader, item_kind, depth + 1, left)?);
             }
             Tag::Compound(entries)
         }
@@ -119,7 +131,7 @@ fn payload(reader: &mut Reader, kind: u8, depth: usize) -> Result<Tag, NbtError>
             }
             Tag::LongArray(items)
         }
-        other => return Err(NbtError::UnknownTag(other)),
+        other => return Err(NbtError::UnknownTag(other).into()),
     })
 }
 
@@ -210,6 +222,28 @@ pub(crate) mod tests {
         huge.extend(string(""));
         huge.extend(entry(7, "bytes", &[0x7f, 0xff, 0xff, 0xff]));
         assert_eq!(read(&huge), Err(NbtError::BadLength.into()));
+    }
+
+    #[test]
+    fn a_file_of_more_tags_than_a_server_list_holds_is_refused() {
+        let listing = |items: usize| {
+            let mut file = vec![10];
+            file.extend(string(""));
+            let mut list = vec![10];
+            list.extend((items as i32).to_be_bytes());
+            list.extend(vec![0; items]);
+            file.extend(entry(9, "servers", &list));
+            file.push(0);
+            file
+        };
+        let others = 2;
+        let (_, root) = read(&listing(MAX_TAGS - others)).unwrap();
+        let read_items = root.as_compound().unwrap()["servers"].as_list().unwrap();
+        assert_eq!(read_items.len(), MAX_TAGS - others);
+        assert_eq!(
+            read(&listing(MAX_TAGS - others + 1)),
+            Err(FormatError::TooManyTags)
+        );
     }
 
     #[test]

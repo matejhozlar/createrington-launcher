@@ -1,3 +1,29 @@
+## v0.6.3 (2026-12-12)
+
+### Changed
+
+- Point the Help translate row and the translating guide at the launcher's new source repository
+
+### Fixed
+
+- Fix closing the window cutting off an instance install, a world change or the saving of an update package: the launcher now hides and quits once the work is done
+- Fix a shortcut starting its game a second time when the launcher restarts after an update
+- Refuse to install a launcher update while an instance or a world is still being worked on, with a message to let it finish
+- Fix the Options and Saves dialogs (remove, duplicate, rename, delete, restore) acting on another instance when the shown instance changes under them
+- Keep the crash or failure notice of a run with its instance when another instance is picked
+- Ask before closing the window drops unsaved changes in the skin editor or the schematic viewer
+- Keep the Add instance dialog open, without its close and Cancel buttons, while an import starts
+- Fix pressing a toast shown over a dialog closing the dialog
+- Fix a world rename, restore as a copy or duplicate leaving an empty `level.dat` after a power cut
+- Fix the Materials list of the schematic viewer showing wrong counts for a schematic that names very large item or layer counts
+- Fix the translate window dropping the forms of a counted text whose box ends in an apostrophe
+- Show the English for a translation the launcher cannot draw (a number format or `select` the English lacks, or a counted text without an `other` form), and refuse it in `pnpm locales:check`
+
+### Security
+
+- Stop a crafted schematic file from taking gigabytes of memory when it is listed or opened
+- Stop an oversized server list in an instance from taking hundreds of megabytes of memory each time the Servers page lists it
+
 ## v0.6.2 (2026-12-10)
 
 ### Added

@@ -136,6 +136,11 @@ export function SchematicViewer({
   const meta = sizeLine(schematic);
   const askDiscard = (then: (() => void) | null) => setDiscarding({ then });
   const guarded = (go: () => void) => (swapCount > 0 ? askDiscard(go) : go());
+  const holds = () => {
+    if (swapCount === 0) return false;
+    askDiscard(onClose);
+    return true;
+  };
   const layered =
     picking !== null || saving || discarding !== null || deleting || exporting;
   const changes = listNames(
@@ -192,6 +197,7 @@ export function SchematicViewer({
       previous={hasPrevious ? () => guarded(() => onStep(position - 2)) : null}
       next={hasNext ? () => guarded(() => onStep(position)) : null}
       onClose={() => guarded(onClose)}
+      holds={holds}
       layered={layered}
       canvas={canvasKeys}
     >

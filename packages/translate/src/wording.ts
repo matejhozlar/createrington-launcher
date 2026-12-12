@@ -66,6 +66,10 @@ export function problemOf(fault: CountedFault, language: string): string {
       return "A brace opens or closes without its pair.";
     case "values":
       return problemOfValues(fault.wanted, fault.given);
+    case "forms":
+      return `The forms of ${valuesNamed(fault.values)} have none for "other". The launcher needs it for every number the other forms leave out.`;
+    case "uses":
+      return `The English does not use a value this way: ${all.format(fault.given)}. Write the value plain, like {name}.`;
     case "elements":
       return "The marks like <0> and </0> differ from the English.";
     case "box":

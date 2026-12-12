@@ -1,10 +1,10 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{hash_map::Entry, BTreeMap, HashMap};
 
 use crate::{
     facing::Facing,
     ids::{MORE_GIRDER, SHAFT_MODEL},
     pose::Pose,
-    structure::{State, Structure, MATERIAL},
+    structure::{State, Structure, StructureError, MATERIAL},
 };
 
 const CREATE_GIRDER: &str = "create:metal_girder";
@@ -85,13 +85,17 @@ fn is_pole(state: &State) -> bool {
     !is_set(&state.properties, "x") && !is_set(&state.properties, "z")
 }
 
-/// Gives every girder of a structure what the blocks around it add to its look, as Create's `GirderBlock.isConnected` and More Girder's connected poles decide it: a bracket where a lying girder ends on a block that fills that side or on a bracket that faces it, and for a pole of a beam its place in a stack. A girder with something to add gets a palette entry of its own. `is_whole` says whether a block of a name fills its whole space. Nixie tubes, placards and chutes, which the game also ends a girder on, are passed over.
-pub(crate) fn settle(structure: &mut Structure, is_whole: &mut dyn FnMut(&str) -> bool) {
+/// Gives every girder of a structure what the blocks around it add to its look, as Create's `GirderBlock.isConnected` and More Girder's connected poles decide it: a bracket where a lying girder ends on a block that fills that side or on a bracket that faces it, and for a pole of a beam its place in a stack. A girder with something to add gets a palette entry of its own, out of the room the file has left. `is_whole` says whether a block of a name fills its whole space. Nixie tubes, placards and chutes, which the game also ends a girder on, are passed over.
+pub(crate) fn settle(
+    structure: &mut Structure,
+    is_whole: &mut dyn FnMut(&str) -> bool,
+) -> Result<(), StructureError> {
     let mut entries: HashMap<(u32, Girder), u32> = HashMap::new();
     let Structure {
         palette,
         blocks,
         sub_levels,
+        room,
         ..
     } = structure;
     let grids = std::iter::once(blocks).chain(sub_levels.iter_mut().map(|part| &mut part.blocks));
@@ -163,16 +167,20 @@ pub(crate) fn settle(structure: &mut Structure, is_whole: &mut dyn FnMut(&str) -
             if girder == Girder::default() {
                 continue;
             }
-            let own = *entries.entry((entry, girder)).or_insert_with(|| {
-                palette.push(State {
-                    girder: Some(girder),
-                    ..palette[entry as usize].clone()
-                });
-                (palette.len() - 1) as u32
-            });
-            block[3] = own;
+            block[3] = match entries.entry((entry, girder)) {
+                Entry::Occupied(known) => *known.get(),
+                Entry::Vacant(new) => {
+                    let state = State {
+                        girder: Some(girder),
+                        ..palette[entry as usize].copied(room)?
+                    };
+                    palette.push(state);
+                    *new.insert((palette.len() - 1) as u32)
+                }
+            };
         }
     }
+    Ok(())
 }
 
 /// Whether the parts of a girder draw all of it, so the models its blockstate names are left out: a pole in a stack wears a model of its own.
@@ -241,6 +249,7 @@ pub(crate) fn parts(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::structure::Room;
 
     fn state(name: &str, properties: &[(&str, &str)]) -> State {
         State {
@@ -254,7 +263,10 @@ mod tests {
     }
 
     fn structure(blocks: &[([u32; 3], State)]) -> Structure {
-        let mut structure = Structure::default();
+        let mut structure = Structure {
+            room: Room::of(1 << 20),
+            ..Structure::default()
+        };
         for ([x, y, z], state) in blocks {
             let entry = match structure.palette.iter().position(|known| known == state) {
                 Some(entry) => entry,
@@ -278,6 +290,32 @@ mod tests {
     }
 
     #[test]
+    fn a_palette_entry_a_girder_gets_takes_the_room_of_the_state_it_copies() {
+        let name = "createmoregirder:iron_truss";
+        let truss = state(name, &[("x", "true"), ("z", "false")]);
+        let mut settled = structure(&[
+            ([0, 0, 0], state("minecraft:stone", &[])),
+            ([1, 0, 0], truss),
+        ]);
+        let copy = size_of::<State>()
+            + name.len()
+            + 2 * size_of::<(String, String)>()
+            + "xtruezfalse".len();
+        let mut is_stone = |name: &str| name == "minecraft:stone";
+
+        settled.room = Room::of(copy - 1);
+        assert_eq!(
+            settle(&mut settled.clone(), &mut is_stone),
+            Err(StructureError::TooLarge)
+        );
+
+        settled.room = Room::of(copy);
+        assert_eq!(settle(&mut settled, &mut is_stone), Ok(()));
+        assert_eq!(settled.palette.len(), 3);
+        assert_eq!(settled.room, Room::of(0));
+    }
+
+    #[test]
     fn a_lying_girder_wears_a_bracket_where_it_ends_on_a_whole_block() {
         let along_x = [("x", "true"), ("z", "false")];
         let stone = state("minecraft:stone", &[]);
@@ -296,7 +334,7 @@ mod tests {
             ([5, 0, 1], stone.clone()),
             ([6, 0, 0], stone),
         ]);
-        settle(&mut settled, &mut |name| name == "minecraft:stone");
+        settle(&mut settled, &mut |name| name == "minecraft:stone").unwrap();
         assert_eq!(
             girder_at(&settled, 1).unwrap().ends,
             [false, false, true, false],
@@ -359,7 +397,7 @@ mod tests {
             ([0, 0, 5], shaft),
             ([1, 0, 5], state(CREATE_ENCASED, &[("axis", "z")])),
         ]);
-        settle(&mut settled, &mut |name| name == "minecraft:stone");
+        settle(&mut settled, &mut |name| name == "minecraft:stone").unwrap();
         let entry = |block: usize| &settled.palette[settled.blocks[block * 4 + 3] as usize];
         assert_eq!(
             entry(1).girder.unwrap().ends,
@@ -426,7 +464,7 @@ mod tests {
             ([4, 1, 0], copying),
             ([6, 0, 0], beam),
         ]);
-        settle(&mut settled, &mut |_| false);
+        settle(&mut settled, &mut |_| false).unwrap();
         let stacks: Vec<Option<Stack>> = (0..9)
             .map(|block| girder_at(&settled, block).and_then(|girder| girder.stack))
             .collect();

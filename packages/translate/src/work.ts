@@ -116,7 +116,12 @@ export function translatedIn(catalogue: Catalogue, work: Work): number {
   return translated;
 }
 
-const BREAKS_THE_TEXT: readonly CountedFault["kind"][] = ["braces", "elements"];
+const BREAKS_THE_TEXT: readonly CountedFault["kind"][] = [
+  "braces",
+  "elements",
+  "forms",
+  "uses",
+];
 
 /** The message the launcher draws for a text: what is typed, or the English while nothing is typed or what is typed cannot be drawn. */
 export function shownOf(entry: Entry, work: Work): string {

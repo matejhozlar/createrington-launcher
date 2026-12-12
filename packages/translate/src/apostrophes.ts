@@ -22,6 +22,13 @@ export function messageOfLetters(letters: string): string {
   });
 }
 
+/** A piece of a message as it is written right before a brace or a number sign: an apostrophe at its end would open a quote there, so it is written twice. */
+export function beforeSyntax(piece: string): string {
+  return piece.replace(READ, (found, at: number) =>
+    found === "'" && at + 1 === piece.length ? twice(found) : found,
+  );
+}
+
 export interface Field {
   /** What the box shows. */
   shown: string;

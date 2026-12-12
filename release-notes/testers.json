@@ -1,5 +1,77 @@
 [
   {
+    "version": "0.6.3",
+    "date": "2026-12-12",
+    "summary": "Closing the launcher no longer cuts off its work, shortcut games no longer start twice after an update, and many smaller fixes.",
+    "changes": [
+      {
+        "type": "fixed",
+        "title": "Closing the launcher no longer cuts off its work",
+        "description": "If you close the window while an instance is installing or updating, a world is being changed or an update is being saved, the launcher now hides and closes by itself once that work is done."
+      },
+      {
+        "type": "fixed",
+        "title": "Shortcut games start only once after an update",
+        "description": "When a desktop shortcut started the launcher and it then restarted to install an update, the game could start a second time. It now starts only once."
+      },
+      {
+        "type": "fixed",
+        "title": "Dialogs stay with their instance",
+        "description": "If the shown instance changed while a dialog on the Options or Saves page was open, for example because a shortcut started another instance, the dialog could remove, rename or restore in the other instance. It now closes instead."
+      },
+      {
+        "type": "fixed",
+        "title": "Crash and failure notices stay with their instance",
+        "description": "The notice of a crash or a failed run no longer disappears when you switch to another instance and back."
+      },
+      {
+        "type": "fixed",
+        "title": "Unsaved skin and schematic changes are protected",
+        "description": "Closing the launcher window while the skin editor or the schematic viewer has unsaved changes now asks first."
+      },
+      {
+        "type": "improved",
+        "title": "Launcher updates wait for running work",
+        "description": "A launcher update is no longer installed while an instance or a world is still being worked on. You are asked to let it finish first."
+      },
+      {
+        "type": "fixed",
+        "title": "Importing an instance",
+        "description": "The Add instance dialog now stays open while an import starts, so it can no longer be closed halfway."
+      },
+      {
+        "type": "fixed",
+        "title": "Notifications over dialogs",
+        "description": "You can now click a notification shown above a dialog without the dialog closing."
+      },
+      {
+        "type": "fixed",
+        "title": "Safer world renames",
+        "description": "Renaming, duplicating or restoring a world as a copy can no longer leave the world broken after a sudden power loss."
+      },
+      {
+        "type": "fixed",
+        "title": "Materials list counts",
+        "description": "The materials list of a schematic no longer shows wrong counts for schematics with extremely large item numbers."
+      },
+      {
+        "type": "fixed",
+        "title": "Very large schematic and server list files",
+        "description": "A damaged or specially built schematic or server list can no longer make the launcher use huge amounts of memory. Such a file is now refused."
+      },
+      {
+        "type": "fixed",
+        "title": "Translate window fixes",
+        "description": "Counted texts that end in an apostrophe keep all their forms, and a translation the launcher cannot show now falls back to English instead of breaking the text."
+      },
+      {
+        "type": "changed",
+        "title": "Help translate link",
+        "description": "The Help translate row in Settings now opens the launcher's new project page."
+      }
+    ]
+  },
+  {
     "version": "0.6.2",
     "date": "2026-12-10",
     "summary": "You can now export the materials of a schematic, and the launcher is available in French.",

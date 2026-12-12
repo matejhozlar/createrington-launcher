@@ -239,7 +239,12 @@ fn mod_rule(state: &State) -> Option<Vec<(String, u32)>> {
         (
             "copycats",
             "copycat_half_layer" | "copycat_stacked_half_layer" | "copycat_vertical_half_layer",
-        ) => itself(HALF_LAYERS.iter().map(|key| number(key)).sum()),
+        ) => itself(
+            HALF_LAYERS
+                .iter()
+                .map(|key| number(key))
+                .fold(0, u32::saturating_add),
+        ),
         ("copycats" | "create_connected", "copycat_board") => itself(set(&BOARD_SIDES)),
         ("copycats", "copycat_byte") => itself(set(&BYTES)),
         ("copycats", "copycat_byte_panel") => itself(set(&BYTE_PANELS)),
@@ -362,6 +367,18 @@ mod tests {
             .iter()
             .map(|row| row.as_deref().unwrap_or("none"))
             .collect()
+    }
+
+    #[test]
+    fn the_layers_of_a_half_layer_are_counted_no_further_than_a_count_goes() {
+        let layers = state(
+            "copycats:copycat_half_layer",
+            &[("positive_layers", "4294967295"), ("negative_layers", "1")],
+        );
+        assert_eq!(
+            items(&checklist(&[(layers, 1)])),
+            [("copycats:copycat_half_layer", u32::MAX)]
+        );
     }
 
     #[test]

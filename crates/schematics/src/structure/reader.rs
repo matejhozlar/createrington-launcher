@@ -365,7 +365,7 @@ impl<'a> Reader<'a> {
                     }
                     (COMPOUND, "consumedItem") => {
                         if let Some((item, count)) = reader.stack()? {
-                            *tags.held.entry(item).or_default() += count;
+                            hold(&mut tags.held, item, count);
                         }
                     }
                     _ => reader.pass(kind)?,
@@ -517,6 +517,11 @@ fn turn_numbered(number: i32) -> u8 {
     number.rem_euclid(6) as u8
 }
 
+fn hold(held: &mut BTreeMap<String, u32>, item: String, count: u32) {
+    let total = held.entry(item).or_default();
+    *total = total.saturating_add(count);
+}
+
 #[derive(Default)]
 struct BlockTags {
     id: Option<String>,
@@ -563,7 +568,7 @@ impl BlockTags {
             ..
         } = self;
         if let (true, Some((item, count))) = (materials.contains_key(MATERIAL), self.used_up) {
-            *held.entry(item).or_default() += count;
+            hold(&mut held, item, count);
         }
         if has_gauges {
             held.insert(FACTORY_GAUGE.to_owned(), self.gauges);
@@ -585,7 +590,7 @@ impl BlockTags {
             .chain(materials.get(BRACKET_MATERIAL))
             .map(|block| &block.name)
         {
-            *held.entry(item.clone()).or_default() += 1;
+            hold(&mut held, item.clone(), 1);
         }
         Data {
             materials,

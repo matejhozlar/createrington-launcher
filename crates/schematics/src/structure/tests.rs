@@ -605,6 +605,62 @@ fn a_block_keeps_the_items_its_data_holds_for_the_game_to_ask_for() {
 }
 
 #[test]
+fn the_items_a_block_holds_are_counted_no_further_than_a_count_goes() {
+    let bracket = "createmoregirder:copycat_bracket";
+    let named = |id: &str| compound(&[entry(STRING, "Name", &string(id))]);
+    let stack = |id: &str| {
+        compound(&[
+            entry(STRING, "id", &string(id)),
+            entry(INT, "count", &i32::MAX.to_be_bytes()),
+        ])
+    };
+    let parts = |id: &str, count: usize| {
+        let parts: Vec<Vec<u8>> = (0..count)
+            .map(|part| {
+                let used_up = compound(&[entry(COMPOUND, "consumedItem", &stack(id))]);
+                entry(COMPOUND, &part.to_string(), &used_up)
+            })
+            .collect();
+        entry(COMPOUND, "material_data", &compound(&parts))
+    };
+    let cases = [
+        (
+            "what three parts used up",
+            "minecraft:stone",
+            compound(&[parts("minecraft:stone", 3)]),
+        ),
+        (
+            "what two parts and the block itself used up",
+            "minecraft:stone",
+            compound(&[
+                parts("minecraft:stone", 2),
+                entry(COMPOUND, "Material", &named("minecraft:dirt")),
+                entry(COMPOUND, "Item", &stack("minecraft:stone")),
+            ]),
+        ),
+        (
+            "a bracket and the block it copies on top of what two parts used up",
+            bracket,
+            compound(&[
+                parts(bracket, 2),
+                entry(COMPOUND, "Bracket", &named(bracket)),
+                entry(
+                    COMPOUND,
+                    "CMGMimickedBracket",
+                    &compound(&[entry(COMPOUND, "MimickedState", &named(bracket))]),
+                ),
+            ]),
+        ),
+    ];
+    for (what, item, nbt) in cases {
+        let palette = [state("copycats:copycat_block", &[])];
+        let file = structure_of(1, &palette, &[copycat([0, 0, 0], 0, &nbt)], &[]);
+        let structure = read(&file).unwrap();
+        assert_eq!(structure.palette[1].data.held[item], u32::MAX, "{what}");
+    }
+}
+
+#[test]
 fn a_bogey_gets_a_palette_entry_of_its_own_per_style() {
     let data = |style: &str, upside_down: u8, is_forwards: u8, direction: &str| {
         compound(&[

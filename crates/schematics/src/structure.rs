@@ -27,6 +27,8 @@ const _: () = assert!(MAX_BLOCKS * (size_of::<Block>() + size_of::<Data>()) <= M
 const MAX_SIDE: i32 = 4096;
 const MAX_BEAMS: usize = 256;
 const MAX_REACH: f64 = 30_000_000.0;
+/// The longest ID of a block, an item, an entity or a bogey style that is read, in bytes: several times the longest a mod names.
+const MAX_ID: usize = 256;
 
 pub(crate) const AIR: &str = "minecraft:air";
 const EMPTY_BLOCKS: [&str; 4] = [
@@ -52,6 +54,8 @@ pub enum StructureError {
     BadBlock,
     #[error("the structure has more than {MAX_BLOCKS} blocks, or more to build than one file may")]
     TooLarge,
+    #[error("an ID of the structure is longer than {MAX_ID} bytes")]
+    LongId,
 }
 
 /// The key a copycat with one material stores it under; a copycat of several parts keys each part by its property.

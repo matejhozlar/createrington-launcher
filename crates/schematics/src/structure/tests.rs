@@ -605,6 +605,62 @@ fn a_block_keeps_the_items_its_data_holds_for_the_game_to_ask_for() {
 }
 
 #[test]
+fn the_items_a_block_holds_are_counted_no_further_than_a_count_goes() {
+    let bracket = "createmoregirder:copycat_bracket";
+    let named = |id: &str| compound(&[entry(STRING, "Name", &string(id))]);
+    let stack = |id: &str| {
+        compound(&[
+            entry(STRING, "id", &string(id)),
+            entry(INT, "count", &i32::MAX.to_be_bytes()),
+        ])
+    };
+    let parts = |id: &str, count: usize| {
+        let parts: Vec<Vec<u8>> = (0..count)
+            .map(|part| {
+                let used_up = compound(&[entry(COMPOUND, "consumedItem", &stack(id))]);
+                entry(COMPOUND, &part.to_string(), &used_up)
+            })
+            .collect();
+        entry(COMPOUND, "material_data", &compound(&parts))
+    };
+    let cases = [
+        (
+            "what three parts used up",
+            "minecraft:stone",
+            compound(&[parts("minecraft:stone", 3)]),
+        ),
+        (
+            "what two parts and the block itself used up",
+            "minecraft:stone",
+            compound(&[
+                parts("minecraft:stone", 2),
+                entry(COMPOUND, "Material", &named("minecraft:dirt")),
+                entry(COMPOUND, "Item", &stack("minecraft:stone")),
+            ]),
+        ),
+        (
+            "a bracket and the block it copies on top of what two parts used up",
+            bracket,
+            compound(&[
+                parts(bracket, 2),
+                entry(COMPOUND, "Bracket", &named(bracket)),
+                entry(
+                    COMPOUND,
+                    "CMGMimickedBracket",
+                    &compound(&[entry(COMPOUND, "MimickedState", &named(bracket))]),
+                ),
+            ]),
+        ),
+    ];
+    for (what, item, nbt) in cases {
+        let palette = [state("copycats:copycat_block", &[])];
+        let file = structure_of(1, &palette, &[copycat([0, 0, 0], 0, &nbt)], &[]);
+        let structure = read(&file).unwrap();
+        assert_eq!(structure.palette[1].data.held[item], u32::MAX, "{what}");
+    }
+}
+
+#[test]
 fn a_bogey_gets_a_palette_entry_of_its_own_per_style() {
     let data = |style: &str, upside_down: u8, is_forwards: u8, direction: &str| {
         compound(&[
@@ -992,6 +1048,214 @@ fn what_a_file_builds_is_held_to_its_room_whatever_it_is_built_of() {
             "{what}"
         );
         assert_eq!(within(MAX_BUILT), Ok(()), "{what}");
+    }
+}
+
+fn structure_of(
+    side: i32,
+    palette: &[Vec<u8>],
+    blocks: &[Vec<u8>],
+    entities: &[Vec<u8>],
+) -> Vec<u8> {
+    let mut bytes = vec![COMPOUND, 0, 0];
+    bytes.extend(entry(LIST, "size", &ints(&[side, 1, 1])));
+    bytes.extend(entry(LIST, "palette", &list_of_compounds(palette)));
+    bytes.extend(entry(LIST, "blocks", &list_of_compounds(blocks)));
+    bytes.extend(entry(LIST, "entities", &entity_list(entities)));
+    bytes.push(END);
+    bytes
+}
+
+#[test]
+fn a_string_that_is_kept_takes_the_room_of_its_bytes() {
+    const LONG: usize = 60_000;
+    const ITEMS: usize = 1000;
+    const ID: usize = 200;
+    let long = "a".repeat(LONG);
+    let id = |number: usize| format!("mod:{number:0>196}");
+    let stone = || vec![state("minecraft:stone", &[])];
+    let with_property = |key: &str, value: &str| {
+        structure_of(1, &[state("minecraft:stone", &[(key, value)])], &[], &[])
+    };
+    let with_data = |tag: Vec<u8>| {
+        let block = copycat([0, 0, 0], 0, &compound(&[tag]));
+        structure_of(1, &stone(), &[block], &[])
+    };
+    let with_entity =
+        |tag: Vec<u8>| structure_of(1, &stone(), &[], &[entity([0.0; 3], 1, STATIONARY, tag)]);
+    let named: Vec<Vec<u8>> = (0..ITEMS).map(|number| state(&id(number), &[])).collect();
+    let stacks: Vec<Vec<u8>> = (0..ITEMS)
+        .map(|number| compound(&[entry(STRING, "id", &string(&id(number)))]))
+        .collect();
+    let holding = entity(
+        [0.0; 3],
+        1,
+        "minecraft:armor_stand",
+        entry(LIST, "HandItems", &list_of_compounds(&stacks)),
+    );
+    let entities: Vec<Vec<u8>> = (0..ITEMS)
+        .map(|number| entity([0.0; 3], number as i32, &id(number), Vec::new()))
+        .collect();
+    let bogeys: Vec<Vec<u8>> = (0..ITEMS)
+        .map(|number| {
+            let style = entry(STRING, "BogeyStyle", &string(&id(number)));
+            let data = entry(COMPOUND, "BogeyData", &compound(&[style]));
+            copycat([number as i32, 0, 0], 0, &compound(&[data]))
+        })
+        .collect();
+    let parts: Vec<Vec<u8>> = (0..ITEMS)
+        .map(|number| {
+            let copied = compound(&[entry(STRING, "Name", &string(&id(number)))]);
+            let part = compound(&[entry(COMPOUND, "material", &copied)]);
+            entry(COMPOUND, &number.to_string(), &part)
+        })
+        .collect();
+
+    let cases: [(&str, Vec<u8>, usize); 12] = [
+        (
+            "the value of a property",
+            with_property("axis", &long),
+            LONG,
+        ),
+        ("the key of a property", with_property(&long, "x"), LONG),
+        (
+            "the part of a copycat",
+            with_data(entry(
+                COMPOUND,
+                "material_data",
+                &compound(&[entry(
+                    COMPOUND,
+                    &long,
+                    &compound(&[entry(COMPOUND, "material", &[END])]),
+                )]),
+            )),
+            LONG,
+        ),
+        (
+            "the dye of a belt",
+            with_data(entry(STRING, "Dye", &string(&long))),
+            LONG,
+        ),
+        (
+            "the way a bogey was assembled",
+            with_data(entry(
+                COMPOUND,
+                "BogeyData",
+                &compound(&[entry(STRING, "AssemblyDirection", &string(&long))]),
+            )),
+            LONG,
+        ),
+        (
+            "the axis of a bearing",
+            with_entity(entry(STRING, "Axis", &string(&long))),
+            LONG,
+        ),
+        (
+            "the way a cannon first pointed",
+            with_entity(entry(STRING, "InitialOrientation", &string(&long))),
+            LONG,
+        ),
+        (
+            "the names of a palette",
+            structure_of(1, &named, &[], &[]),
+            ITEMS * (size_of::<State>() + ID),
+        ),
+        (
+            "the items an entity holds",
+            structure_of(1, &stone(), &[], &[holding]),
+            ITEMS * (size_of::<(String, u32)>() + ID),
+        ),
+        (
+            "the IDs of the entities",
+            structure_of(1, &stone(), &[], &entities),
+            ITEMS * (size_of::<Found>() + ID),
+        ),
+        (
+            "the styles of the bogeys",
+            structure_of(ITEMS as i32, &stone(), &bogeys, &[]),
+            ITEMS * (size_of::<Block>() + size_of::<Data>() + ID),
+        ),
+        (
+            "the blocks a copycat's parts copy",
+            with_data(entry(COMPOUND, "material_data", &compound(&parts))),
+            ITEMS * (size_of::<(String, Material)>() + ID),
+        ),
+    ];
+    for (what, file, least) in cases {
+        let within = |room: usize| read_within(&file, true, room).map(drop);
+        assert_eq!(within(least - 1), Err(StructureError::TooLarge), "{what}");
+        assert_eq!(within(MAX_BUILT), Ok(()), "{what}");
+    }
+}
+
+#[test]
+fn a_palette_entry_a_block_gets_for_its_data_takes_the_room_of_the_state_it_copies() {
+    const ITEMS: usize = 1000;
+    let keys: Vec<String> = (0..100).map(|number| format!("p{number}")).collect();
+    let properties: Vec<(&str, &str)> = keys.iter().map(|key| (key.as_str(), "x")).collect();
+    let bogeys = |style_of: &dyn Fn(usize) -> usize| -> Vec<u8> {
+        let blocks: Vec<Vec<u8>> = (0..ITEMS)
+            .map(|number| {
+                let style = string(&style_of(number).to_string());
+                let data = compound(&[entry(STRING, "BogeyStyle", &style)]);
+                let nbt = compound(&[entry(COMPOUND, "BogeyData", &data)]);
+                copycat([number as i32, 0, 0], 0, &nbt)
+            })
+            .collect();
+        let palette = [state("railways:doubleaxle_bogey", &properties)];
+        structure_of(ITEMS as i32, &palette, &blocks, &[])
+    };
+    let each_its_own = bogeys(&|number| number);
+    let all_alike = bogeys(&|_| 0);
+    let copies = ITEMS * (size_of::<State>() + properties.len() * size_of::<(String, String)>());
+    let within = |file: &[u8], room: usize| read_within(file, true, room);
+
+    assert_eq!(
+        within(&each_its_own, copies - 1).map(drop),
+        Err(StructureError::TooLarge)
+    );
+    let (read, _) = within(&each_its_own, MAX_BUILT).unwrap();
+    assert_eq!(read.palette.len(), 1 + ITEMS);
+    let (read, _) = within(&all_alike, copies - 1).unwrap();
+    assert_eq!(
+        read.palette.len(),
+        2,
+        "blocks with the same data share an entry"
+    );
+}
+
+#[test]
+fn an_id_longer_than_any_a_mod_names_is_refused() {
+    let stone = || vec![state("minecraft:stone", &[])];
+    let with_data = |tag: Vec<u8>| {
+        let block = copycat([0, 0, 0], 0, &compound(&[tag]));
+        structure_of(1, &stone(), &[block], &[])
+    };
+    let named = |id: &str| compound(&[entry(STRING, "Name", &string(id))]);
+    type FileNaming<'a> = &'a dyn Fn(&str) -> Vec<u8>;
+    let files: [(&str, FileNaming); 5] = [
+        ("a block of the palette", &|id| {
+            structure_of(1, &[state(id, &[])], &[], &[])
+        }),
+        ("the block a copycat copies", &|id| {
+            with_data(entry(COMPOUND, "Material", &named(id)))
+        }),
+        ("the item a copycat used up", &|id| {
+            let stack = compound(&[entry(STRING, "id", &string(id))]);
+            with_data(entry(COMPOUND, "Item", &stack))
+        }),
+        ("the style of a bogey", &|id| {
+            let style = entry(STRING, "BogeyStyle", &string(id));
+            with_data(entry(COMPOUND, "BogeyData", &compound(&[style])))
+        }),
+        ("an entity", &|id| {
+            structure_of(1, &stone(), &[], &[entity([0.0; 3], 1, id, Vec::new())])
+        }),
+    ];
+    for (what, file) in files {
+        let read = |length: usize| read(&file(&"a".repeat(length))).map(drop);
+        assert_eq!(read(MAX_ID), Ok(()), "{what}");
+        assert_eq!(read(MAX_ID + 1), Err(StructureError::LongId), "{what}");
     }
 }
 

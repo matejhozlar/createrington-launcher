@@ -167,7 +167,7 @@ pub(super) fn view_within(
         swap::apply(&mut structure, swaps, &targets(index, swaps));
     }
     let mut jars = Items::of(index);
-    girders::settle(&mut structure, &mut |name| jars.is_whole_cube(name));
+    girders::settle(&mut structure, &mut |name| jars.is_whole_cube(name))?;
 
     let mut wanted = Wanted::default();
     let mut entries = drawn_from_data(&structure, &mut wanted);
